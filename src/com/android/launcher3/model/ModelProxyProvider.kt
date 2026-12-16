@@ -44,7 +44,9 @@ import com.android.launcher3.util.ContentProviderProxy.ProxyProvider
 import com.android.launcher3.util.Executors
 import com.android.launcher3.util.LayoutImportExportHelper
 import com.android.launcher3.widget.LauncherWidgetHolder
+import java.util.concurrent.Callable
 import java.util.concurrent.Executor
+import java.util.concurrent.FutureTask
 import javax.inject.Inject
 
 /**
@@ -201,13 +203,17 @@ constructor(
             }
 
         try {
-            return Executors.MODEL_EXECUTOR.submit<T> {
-                    task.invoke(parsedWhere, parsedArgs).also {
-                        if (it is Int && it > 0)
-                            uiExecutor.execute { model.reloadIfActive("ModelProxyProvider") }
+            val future =
+                FutureTask(
+                    Callable {
+                        task.invoke(parsedWhere, parsedArgs).also {
+                            if (it is Int && it > 0)
+                                uiExecutor.execute { model.reloadIfActive("ModelProxyProvider") }
+                        }
                     }
-                }
-                .get()
+                )
+            Executors.MODEL_EXECUTOR.execute(future)
+            return future.get()
         } catch (e: Exception) {
             throw IllegalStateException(e)
         }
