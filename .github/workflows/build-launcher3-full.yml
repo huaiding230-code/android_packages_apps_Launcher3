@@ -247,7 +247,8 @@ jobs:
           mkdir -p "$HOME/.android"
           keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storetype JKS \
             -storepass android -keypass android -alias androiddebugkey \
-            -dname "CN=Android Debug,O=Android,C=US" -validity 10000
+            -keyalg RSA -keysize 2048 -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
 
           java -jar gradle/wrapper/gradle-wrapper.jar assembleWithoutquickstepRelease --no-daemon --stacktrace
 

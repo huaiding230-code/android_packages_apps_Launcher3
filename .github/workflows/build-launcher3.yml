@@ -203,6 +203,8 @@ jobs:
               "lineage-sdk",
               "system/tools/aidl",
               "system/tools/hidl",
+              "system/apex",
+              "test/app_compat/csuite",
               "system/tools/xsdc",
               "prebuilts/go/linux-x86",
               "prebuilts/module_sdk/MediaProvider",
@@ -248,6 +250,8 @@ jobs:
               "system/sepolicy",
               "system/tools/aidl",
               "system/tools/hidl",
+              "system/apex",
+              "test/app_compat/csuite",
               "system/tools/xsdc",
               "vendor/lineage",
           }
