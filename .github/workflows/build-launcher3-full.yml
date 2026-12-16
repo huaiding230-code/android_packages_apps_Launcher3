@@ -109,7 +109,6 @@ jobs:
           # Keep the app's Java package namespace but give the installable APK its own package ID.
           python3 - <<'PY'
           from pathlib import Path
-          import re
 
           build = Path("build.gradle")
           text = build.read_text()
@@ -125,14 +124,15 @@ jobs:
           text = text.replace(old_manifest, new_manifest)
 
           # Keep Compose inspection tooling out of the installable APK.
-          tooling_pattern = r"(?m)^([ \\t]*)implementation libs\\.androidx\\.compose\\.ui\\.tooling[ \\t]*$"
-          text, tooling_count = re.subn(
-              tooling_pattern,
-              r"\\1debugImplementation libs.androidx.compose.ui.tooling",
-              text,
-          )
-          if tooling_count != 1:
-              raise SystemExit(f"Expected one exact Compose tooling dependency, found {tooling_count}")
+          lines = text.splitlines()
+          tooling_dependency = "implementation libs.androidx.compose.ui.tooling"
+          tooling_matches = [i for i, line in enumerate(lines) if line.strip() == tooling_dependency]
+          if len(tooling_matches) != 1:
+              raise SystemExit(f"Expected one exact Compose tooling dependency, found {len(tooling_matches)}")
+          index = tooling_matches[0]
+          indent = lines[index][:len(lines[index]) - len(lines[index].lstrip())]
+          lines[index] = indent + "debugImplementation libs.androidx.compose.ui.tooling"
+          text = "\\n".join(lines) + ("\\n" if text.endswith("\\n") else "")
 
           # Shrink unused code and resources for the user-installable APK.
           old_release = '            minifyEnabled false\n            shrinkResources false\n            debuggable false'
