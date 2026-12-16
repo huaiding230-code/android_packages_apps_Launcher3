@@ -73,7 +73,7 @@ jobs:
           cp "$SOURCE/AndroidManifest.xml" AndroidManifest.xml
           cp "$SOURCE/AndroidManifest-common.xml" AndroidManifest-common.xml
 
-          # Use the no-op picker binding; remove the widget-picker implementation and UI sources.
+          # Use the no-op picker binding and drop widget-only startup dependencies.
           python3 - <<'PY'
           from pathlib import Path
           import shutil
@@ -103,36 +103,34 @@ jobs:
           if not all((picker_dir / name).is_file() for name in keep):
               raise SystemExit("Required no-op widget-picker interface files are missing")
 
-          # The standalone build has no widgets. Remove the custom-widget manager
-          # from ModelInitializer's Dagger graph so startup does not require it.
-          python3 - <<'PY'
-          from pathlib import Path
-          import re
-
+          # ModelInitializer otherwise injects CustomWidgetManager even with widgets disabled.
           model = Path("src/com/android/launcher3/model/ModelInitializer.kt")
-          source = model.read_text()
-
+          lines = model.read_text().splitlines()
           for label, line in (
               ("import", "import com.android.launcher3.widget.custom.CustomWidgetManager"),
               ("constructor dependency", "    private val customWidgetManager: CustomWidgetManager,"),
           ):
-              if source.splitlines().count(line) != 1:
+              if lines.count(line) != 1:
                   raise SystemExit(f"ModelInitializer {label} did not match expected source")
-              source = source.replace(line + "\\n", "", 1)
+              lines.remove(line)
 
-          pattern = re.compile(
-              r"(?m)^        // Custom widgets\\n"
-              r"        lifeCycle\\.addCloseable\\(\\n"
-              r"            customWidgetManager\\.addWidgetRefreshCallback \\{\\n"
-              r"                model\\.reloadIfActive\\(\\"custom-widgets-refresh\\"\\)\\n"
-              r"            \\}\\n"
-              r"        \\)\\n(?:\\n)?"
-          )
-          source, count = pattern.subn("", source, count=1)
-          if count != 1:
+          callback = [
+              "        // Custom widgets",
+              "        lifeCycle.addCloseable(",
+              "            customWidgetManager.addWidgetRefreshCallback {",
+              '                model.reloadIfActive("custom-widgets-refresh")',
+              "            }",
+              "        )",
+          ]
+          if lines.count(callback[0]) != 1:
+              raise SystemExit("ModelInitializer custom-widget callback was not found exactly once")
+          callback_start = lines.index(callback[0])
+          if lines[callback_start:callback_start + len(callback)] != callback:
               raise SystemExit("ModelInitializer custom-widget callback did not match expected source")
-          model.write_text(source)
-          PY
+          del lines[callback_start:callback_start + len(callback)]
+          if callback_start < len(lines) and lines[callback_start] == "":
+              del lines[callback_start]
+          model.write_text("\\n".join(lines) + "\\n")
 
           shutil.rmtree("modules/widgetpicker", ignore_errors=True)
           PY
