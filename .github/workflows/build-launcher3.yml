@@ -1,4 +1,4 @@
-name: Build Launcher3 QuickStep APK
+name: Build Launcher3 QuickStep APK (test)
 
 on:
   push:
