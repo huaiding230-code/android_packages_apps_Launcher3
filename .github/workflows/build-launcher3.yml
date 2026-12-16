@@ -176,6 +176,7 @@ jobs:
               "external/golang-protobuf",
               "external/pogreb",
               "external/starlark-go",
+              "toolchain/pgo-profiles",
               "external/google-java-format",
               "external/guava",
               "external/jakarta.inject",
@@ -229,6 +230,7 @@ jobs:
               "prebuilts/sdk",
               "external/golang-protobuf",
               "external/protobuf",
+              "toolchain/pgo-profiles",
               "lineage-sdk",
               "hardware/lineage/interfaces",
               "vendor/lineage",
@@ -262,6 +264,7 @@ jobs:
           REQUIRED_FILES=(
             build/envsetup.sh
             build/soong/rust/config/global.go
+            toolchain/pgo-profiles/sampling/afdo_profiles.mk
             prebuilts/go/linux-x86/bin/go
             vendor/lineage/build/envsetup.sh
             vendor/lineage/vars/aosp_target_release
