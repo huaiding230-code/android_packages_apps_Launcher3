@@ -60,10 +60,12 @@ jobs:
           cd "${GITHUB_WORKSPACE}/android"
           repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --depth=1 --partial-clone --clone-filter=blob:limit=10M
 
+          repo manifest -o /tmp/launcher3-manifest-expanded.xml
+
           python3 - <<'PY' > /tmp/launcher3-sync-paths
           import xml.etree.ElementTree as ET
 
-          root = ET.parse(".repo/manifest.xml").getroot()
+          root = ET.parse("/tmp/launcher3-manifest-expanded.xml").getroot()
           selected = set()
           excluded_prefixes = (
               "device/", "vendor/", "kernel/", "hardware/",
@@ -113,6 +115,11 @@ jobs:
           PY
 
           mapfile -t SYNC_PATHS < /tmp/launcher3-sync-paths
+          if [ "${#SYNC_PATHS[@]}" -lt 20 ]; then
+            echo "::error::Manifest filter selected only ${#SYNC_PATHS[@]} projects; refusing an invalid partial sync."
+            cat /tmp/launcher3-sync-paths
+            exit 1
+          fi
           echo "Syncing ${#SYNC_PATHS[@]} selected projects instead of the full manifest."
           repo sync -c -j6 --no-clone-bundle --no-tags --optimized-fetch "${SYNC_PATHS[@]}"
 
