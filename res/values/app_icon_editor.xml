@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="edit_app">Edit app</string>
+    <string name="edit_app_name_hint">App name</string>
+    <string name="edit_app_choose_icon">Choose icon</string>
+    <string name="edit_app_reset">Reset</string>
+    <string name="edit_app_updated">App appearance updated</string>
+    <string name="edit_app_icon_permission_error">Unable to keep access to this image. Please choose it again.</string>
+</resources>
