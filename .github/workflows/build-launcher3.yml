@@ -4,8 +4,6 @@ on:
   push:
     branches:
       - lineage-24.0
-    paths:
-      - ".github/workflows/build-launcher3.yml"
 
 permissions:
   contents: read
@@ -42,20 +40,57 @@ jobs:
           remove-codeql: 'true'
           remove-docker-images: 'true'
 
-      - name: Install build prerequisites
+      - name: Check runner tools and install only missing packages
+        timeout-minutes: 10
         run: |
-          sudo apt-get update
-          sudo apt-get install -y bc bison build-essential curl flex g++-multilib gcc-multilib git git-lfs gnupg gperf imagemagick lib32ncurses-dev lib32readline-dev lib32z1-dev liblz4-tool libncurses-dev libssl-dev libxml2-utils lzop pngcrush rsync schedtool squashfs-tools xsltproc zip zlib1g-dev python3
+          set -euo pipefail
+          REQUIRED_PACKAGES=(bc gperf libxml2-utils zlib1g-dev)
+          MISSING_PACKAGES=()
+          for PACKAGE in "${REQUIRED_PACKAGES[@]}"; do
+            STATUS="$(dpkg-query -W -f='${db:Status-Status}' "$PACKAGE" 2>/dev/null || true)"
+            if [ "$STATUS" != "installed" ]; then
+              MISSING_PACKAGES+=("$PACKAGE")
+            fi
+          done
+
+          if [ "${#MISSING_PACKAGES[@]}" -gt 0 ]; then
+            echo "Installing missing packages only: ${MISSING_PACKAGES[*]}"
+            timeout 240s sudo apt-get \
+              -o Acquire::Retries=2 \
+              -o Acquire::http::Timeout=20 \
+              -o Acquire::https::Timeout=20 \
+              -o DPkg::Lock::Timeout=60 update
+            timeout 240s sudo apt-get \
+              -o Acquire::Retries=2 \
+              -o Acquire::http::Timeout=20 \
+              -o Acquire::https::Timeout=20 \
+              install -y "${MISSING_PACKAGES[@]}"
+          else
+            echo "All Launcher3 build host packages are already installed."
+          fi
+
+          for TOOL in bash bc bison curl flex g++ gcc git git-lfs gpg gperf make python3 rsync unzip zip; do
+            command -v "$TOOL" >/dev/null 2>&1 || {
+              echo "::error::Required host tool is missing: $TOOL"
+              exit 1
+            }
+          done
+          java -version
+          git --version
+          python3 --version
 
       - name: Configure repo tool
+        timeout-minutes: 5
         run: |
           mkdir -p "${HOME}/bin"
-          curl -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o "${HOME}/bin/repo"
+          curl --connect-timeout 20 --max-time 90 -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o "${HOME}/bin/repo"
           chmod a+x "${HOME}/bin/repo"
           echo "${HOME}/bin" >> "${GITHUB_PATH}"
 
       - name: Sync minimal Android build dependencies
+        timeout-minutes: 90
         run: |
+          set -euo pipefail
           mkdir -p "${GITHUB_WORKSPACE}/android"
           cd "${GITHUB_WORKSPACE}/android"
           repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --depth=1 --partial-clone --clone-filter=blob:limit=10M
@@ -94,7 +129,6 @@ jobs:
               if not groups or "pdk-fs" in groups or "sysui-studio" in groups:
                   selected.add(path)
 
-          # PDK-only projects directly needed by Soong, Kotlin, Dagger and AOSP ARM64.
           required = {
               "build/blueprint",
               "external/dagger2",
@@ -110,13 +144,16 @@ jobs:
               "vendor/lineage",
           }
           available = {
-              p.attrib.get("path", p.attrib.get("name", ""))
-              for p in root.iter("project")
+              project.attrib.get("path", project.attrib.get("name", ""))
+              for project in root.iter("project")
           }
           selected.update(required & available)
 
           print("\n".join(sorted(selected)))
-          print(f"Selected {len(selected)} projects; excluded device/vendor/kernel and unrelated test trees.", file=__import__("sys").stderr)
+          print(
+              f"Selected {len(selected)} projects; excluded device/vendor/kernel and unrelated test trees.",
+              file=__import__("sys").stderr,
+          )
           PY
 
           mapfile -t SYNC_PATHS < /tmp/launcher3-sync-paths
@@ -129,23 +166,30 @@ jobs:
           repo sync -c -j6 --no-clone-bundle --no-tags --optimized-fetch "${SYNC_PATHS[@]}"
 
       - name: Apply Launcher3 fork
+        timeout-minutes: 5
         run: |
           cd "${GITHUB_WORKSPACE}/android"
           git -C packages/apps/Launcher3 fetch --depth=1 https://github.com/huaiding230-code/android_packages_apps_Launcher3.git lineage-24.0
           git -C packages/apps/Launcher3 reset --hard FETCH_HEAD
 
       - name: Build Launcher3 QuickStep
+        timeout-minutes: 180
         run: |
+          set -euo pipefail
           cd "${GITHUB_WORKSPACE}/android"
           source build/envsetup.sh
           lunch aosp_arm64-userdebug
           m -j2 Launcher3QuickStep
           mkdir -p "${GITHUB_WORKSPACE}/dist"
-          APK="$(find out/target/product/generic_arm64 -type f -path '*/system_ext/priv-app/Launcher3QuickStep/Launcher3QuickStep.apk' -print -quit)"
+          APK="$(find out/target/product/generic_arm64 -type f -path '*/system_ext/priv-app/Launcher3QuickStep/Launcher3QuickStep.apk' -print -quit 2>/dev/null || true)"
           if [ -z "$APK" ]; then
-            APK="$(find out/soong/.intermediates/packages/apps/Launcher3/Launcher3QuickStep -type f -name '*.apk' -print -quit)"
+            APK="$(find out/soong/.intermediates/packages/apps/Launcher3/Launcher3QuickStep -type f -name '*.apk' -print -quit 2>/dev/null || true)"
           fi
-          test -n "$APK"
+          if [ -z "$APK" ]; then
+            echo "::error::Launcher3QuickStep.apk was not produced."
+            find out/soong/.intermediates/packages/apps/Launcher3 -maxdepth 5 -type f -name '*.apk' -print 2>/dev/null || true
+            exit 1
+          fi
           cp "$APK" "${GITHUB_WORKSPACE}/dist/Launcher3QuickStep.apk"
           sha256sum "${GITHUB_WORKSPACE}/dist/Launcher3QuickStep.apk" | tee "${GITHUB_WORKSPACE}/dist/SHA256SUMS.txt"
 
