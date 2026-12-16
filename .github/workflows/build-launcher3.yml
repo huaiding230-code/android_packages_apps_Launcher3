@@ -1,4 +1,4 @@
-name: Build Launcher3 QuickStep APK (test)
+name: Build Launcher3 QuickStep APK (minimal)
 
 on:
   push:
@@ -9,12 +9,29 @@ on:
 
 permissions:
   contents: read
+  actions: write
+
+concurrency:
+  group: launcher3-quickstep-apk
+  cancel-in-progress: true
 
 jobs:
   build:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
+      - name: Cancel previous Launcher3 builds
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +e
+          RUN_IDS="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" --jq ".workflow_runs[] | select(.id != ${GITHUB_RUN_ID} and .status != \"completed\") | .id")"
+          for RUN_ID in $RUN_IDS; do
+            echo "Canceling previous run: $RUN_ID"
+            gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/runs/$RUN_ID/cancel"
+          done
+          set -e
+
       - name: Expand runner disk space
         uses: easimon/maximize-build-space@master
         with:
@@ -37,12 +54,67 @@ jobs:
           chmod a+x "${HOME}/bin/repo"
           echo "${HOME}/bin" >> "${GITHUB_PATH}"
 
-      - name: Sync LineageOS 24.0 build tree
+      - name: Sync minimal Android build dependencies
         run: |
           mkdir -p "${GITHUB_WORKSPACE}/android"
           cd "${GITHUB_WORKSPACE}/android"
           repo init -u https://github.com/LineageOS/android.git -b lineage-24.0 --depth=1 --partial-clone --clone-filter=blob:limit=10M
-          repo sync -c -j4 --no-clone-bundle --no-tags --optimized-fetch
+
+          python3 - <<'PY' > /tmp/launcher3-sync-paths
+          import xml.etree.ElementTree as ET
+
+          root = ET.parse(".repo/manifest.xml").getroot()
+          selected = set()
+          excluded_prefixes = (
+              "device/", "vendor/", "kernel/", "hardware/",
+              "bootable/", "cts/", "dalvik/",
+          )
+          excluded_paths = {
+              "platform_testing",
+              "frameworks/av",
+              "frameworks/ex",
+              "frameworks/opt/net/wifi",
+              "frameworks/opt/telephony",
+              "external/drm_hwcomposer",
+          }
+
+          for project in root.iter("project"):
+              path = project.attrib.get("path", project.attrib.get("name", ""))
+              groups = set(project.attrib.get("groups", "").split(","))
+              if not path or path.startswith(excluded_prefixes) or path in excluded_paths:
+                  continue
+              if path.startswith("external/deqp"):
+                  continue
+              if not groups or "pdk-fs" in groups or "sysui-studio" in groups:
+                  selected.add(path)
+
+          # PDK-only projects directly needed by Soong, Kotlin, Dagger and AOSP ARM64.
+          required = {
+              "build/blueprint",
+              "external/dagger2",
+              "external/kotlinc",
+              "external/kotlinx.coroutines",
+              "external/javapoet",
+              "external/guava",
+              "external/jsr305",
+              "external/auto",
+              "system/core",
+              "device/generic/arm64",
+              "device/generic/common",
+          }
+          available = {
+              p.attrib.get("path", p.attrib.get("name", ""))
+              for p in root.iter("project")
+          }
+          selected.update(required & available)
+
+          print("\n".join(sorted(selected)))
+          print(f"Selected {len(selected)} projects; excluded device/vendor/kernel and unrelated test trees.", file=__import__("sys").stderr)
+          PY
+
+          mapfile -t SYNC_PATHS < /tmp/launcher3-sync-paths
+          echo "Syncing ${#SYNC_PATHS[@]} selected projects instead of the full manifest."
+          repo sync -c -j6 --no-clone-bundle --no-tags --optimized-fetch "${SYNC_PATHS[@]}"
 
       - name: Apply Launcher3 fork
         run: |
