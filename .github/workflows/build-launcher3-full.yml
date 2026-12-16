@@ -244,6 +244,11 @@ jobs:
             unzip -tqq "$JAR" >/dev/null
           done
 
+          mkdir -p "$HOME/.android"
+          keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storetype JKS \
+            -storepass android -keypass android -alias androiddebugkey \
+            -dname "CN=Android Debug,O=Android,C=US" -validity 10000
+
           java -jar gradle/wrapper/gradle-wrapper.jar assembleWithoutquickstepRelease --no-daemon --stacktrace
 
           APK="$(find build/outputs/apk/withoutquickstep/release -type f -name '*.apk' -print -quit)"
