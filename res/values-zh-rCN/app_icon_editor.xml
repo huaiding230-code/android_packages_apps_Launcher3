@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="edit_app">编辑应用</string>
+    <string name="edit_app_name_hint">应用名称</string>
+    <string name="edit_app_choose_icon">选择图标</string>
+    <string name="edit_app_reset">恢复默认</string>
+    <string name="edit_app_updated">应用外观已更新</string>
+    <string name="edit_app_icon_permission_error">无法保留此图片的访问权限，请重新选择图片。</string>
+</resources>
