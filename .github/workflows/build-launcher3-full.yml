@@ -121,7 +121,21 @@ jobs:
           new_manifest = "manifest.srcFile 'standalone/AndroidManifest.xml'"
           if text.count(old_manifest) != 1:
               raise SystemExit("Could not locate the main Android manifest setting")
-          build.write_text(text.replace(old_manifest, new_manifest))
+          text = text.replace(old_manifest, new_manifest)
+
+          # Keep Compose inspection tooling out of the installable APK.
+          old_tooling = "implementation libs.androidx.compose.ui.tooling"
+          if text.count(old_tooling) != 1:
+              raise SystemExit("Could not locate the Compose tooling dependency")
+          text = text.replace(old_tooling, "debugImplementation libs.androidx.compose.ui.tooling")
+
+          # Shrink unused code and resources for the user-installable APK.
+          old_release = '            minifyEnabled false\n            shrinkResources false\n            debuggable false'
+          new_release = '            minifyEnabled true\n            shrinkResources true\n            debuggable false'
+          if text.count(old_release) != 1:
+              raise SystemExit("Could not locate the expected release build settings")
+          text = text.replace(old_release, new_release)
+          build.write_text(text)
 
           props = Path("gradle.properties")
           p = props.read_text().replace("-Xmx6g", "-Xmx4g").replace("org.gradle.parallel=true", "org.gradle.parallel=false")
@@ -233,9 +247,9 @@ jobs:
             unzip -tqq "$JAR" >/dev/null
           done
 
-          java -jar gradle/wrapper/gradle-wrapper.jar assembleWithoutquickstepDebug --no-daemon --stacktrace
+          java -jar gradle/wrapper/gradle-wrapper.jar assembleWithoutquickstepRelease --no-daemon --stacktrace
 
-          APK="$(find build/outputs/apk/withoutquickstep/debug -type f -name '*.apk' -print -quit)"
+          APK="$(find build/outputs/apk/withoutquickstep/release -type f -name '*.apk' -print -quit)"
           test -n "$APK"
           mkdir -p "$GITHUB_WORKSPACE/dist"
           cp "$APK" "$GITHUB_WORKSPACE/dist/Launcher3-Standalone.apk"
@@ -247,7 +261,7 @@ jobs:
       - name: Upload standalone APK
         uses: actions/upload-artifact@v4
         with:
-          name: Launcher3-Standalone-no-widgets
+          name: Launcher3-Standalone-optimized-no-widgets
           path: dist/
           if-no-files-found: error
           retention-days: 14
