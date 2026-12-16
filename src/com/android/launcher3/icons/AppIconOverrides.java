@@ -1,0 +1,207 @@
+/*
+ * Copyright (C) 2026 The LineageOS Project
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *      http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.android.launcher3.icons;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.net.Uri;
+import android.os.UserHandle;
+import android.text.TextUtils;
+import android.util.Log;
+
+import com.android.launcher3.LauncherSettings;
+import com.android.launcher3.model.data.ItemInfoWithIcon;
+
+import java.io.InputStream;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+/**
+ * Persists and applies user-selected labels and icons for individual launcher activities.
+ *
+ * Overrides are launcher-local: they do not modify the installed application or its package.
+ */
+public final class AppIconOverrides {
+
+    private static final String TAG = "AppIconOverrides";
+    private static final String PREFS_NAME = "app_icon_overrides";
+    private static final String LABEL_PREFIX = "label:";
+    private static final String ICON_PREFIX = "icon:";
+    private static final int MAX_ICON_DIMENSION = 512;
+
+    private static final Map<String, BitmapInfo> ICON_CACHE = new ConcurrentHashMap<>();
+
+    private AppIconOverrides() {}
+
+    private static String componentKey(ComponentName component, UserHandle user) {
+        return user.getIdentifier() + ":" + component.flattenToString();
+    }
+
+    private static String labelKey(ComponentName component, UserHandle user) {
+        return LABEL_PREFIX + componentKey(component, user);
+    }
+
+    private static String iconKey(ComponentName component, UserHandle user) {
+        return ICON_PREFIX + componentKey(component, user);
+    }
+
+    public static String getLabel(Context context, ComponentName component, UserHandle user,
+            String fallback) {
+        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(labelKey(component, user), fallback);
+    }
+
+    public static void setLabel(Context context, ComponentName component, UserHandle user,
+            String label) {
+        SharedPreferences.Editor editor = context.getSharedPreferences(
+                PREFS_NAME, Context.MODE_PRIVATE).edit();
+        String value = label == null ? "" : label.trim();
+        if (value.isEmpty()) {
+            editor.remove(labelKey(component, user));
+        } else {
+            editor.putString(labelKey(component, user), value);
+        }
+        editor.apply();
+    }
+
+    /**
+     * Stores a persistable document URI. The caller must launch ACTION_OPEN_DOCUMENT and pass
+     * the returned grant flags.
+     */
+    public static boolean setIconUri(Context context, ComponentName component, UserHandle user,
+            Uri uri, int grantFlags) {
+        if (uri == null) return false;
+        int readFlags = grantFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION;
+        if (readFlags == 0) return false;
+        try {
+            context.getContentResolver().takePersistableUriPermission(uri, readFlags);
+        } catch (SecurityException e) {
+            Log.w(TAG, "Unable to persist custom icon permission", e);
+            return false;
+        }
+
+        String oldUri = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(iconKey(component, user), null);
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
+                .putString(iconKey(component, user), uri.toString())
+                .apply();
+        if (oldUri != null) {
+            ICON_CACHE.remove(componentKey(component, user) + ":" + oldUri);
+        }
+        return true;
+    }
+
+    public static void reset(Context context, ComponentName component, UserHandle user) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String oldUri = prefs.getString(iconKey(component, user), null);
+        prefs.edit()
+                .remove(labelKey(component, user))
+                .remove(iconKey(component, user))
+                .apply();
+        if (oldUri != null) {
+            ICON_CACHE.remove(componentKey(component, user) + ":" + oldUri);
+            try {
+                context.getContentResolver().releasePersistableUriPermission(
+                        Uri.parse(oldUri), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (SecurityException ignored) {
+                // The provider may already have revoked the grant.
+            }
+        }
+    }
+
+    /** Applies the saved override after Launcher3 has populated the normal cache entry. */
+    public static void apply(Context context, ItemInfoWithIcon item) {
+        if (item == null
+                || item.itemType != LauncherSettings.Favorites.ITEM_TYPE_APPLICATION) {
+            return;
+        }
+
+        ComponentName component = item.getTargetComponent();
+        if (component == null || item.user == null) return;
+
+        SharedPreferences prefs =
+                context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String label = prefs.getString(labelKey(component, item.user), null);
+        if (!TextUtils.isEmpty(label)) {
+            item.title = label;
+            try {
+                CharSequence badged = context.getPackageManager()
+                        .getUserBadgedLabel(label, item.user);
+                item.contentDescription = badged;
+            } catch (RuntimeException e) {
+                item.contentDescription = label;
+            }
+        }
+
+        String uriString = prefs.getString(iconKey(component, item.user), null);
+        if (TextUtils.isEmpty(uriString)) return;
+
+        String cacheKey = componentKey(component, item.user) + ":" + uriString;
+        BitmapInfo cached = ICON_CACHE.get(cacheKey);
+        if (cached != null) {
+            item.bitmap = cached;
+            return;
+        }
+
+        Bitmap bitmap = decodeIcon(context, Uri.parse(uriString));
+        if (bitmap == null) return;
+
+        try (LauncherIcons iconFactory = LauncherIcons.obtain(context)) {
+            BitmapInfo icon = iconFactory.createIconBitmap(bitmap);
+            ICON_CACHE.put(cacheKey, icon);
+            item.bitmap = icon;
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Unable to create custom launcher icon", e);
+        } finally {
+            if (!bitmap.isRecycled()) bitmap.recycle();
+        }
+    }
+
+    private static Bitmap decodeIcon(Context context, Uri uri) {
+        BitmapFactory.Options bounds = new BitmapFactory.Options();
+        bounds.inJustDecodeBounds = true;
+        try (InputStream stream = context.getContentResolver().openInputStream(uri)) {
+            if (stream == null) return null;
+            BitmapFactory.decodeStream(stream, null, bounds);
+        } catch (Exception e) {
+            Log.w(TAG, "Unable to read custom icon bounds", e);
+            return null;
+        }
+
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+        int sampleSize = 1;
+        while (Math.max(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize)
+                > MAX_ICON_DIMENSION) {
+            sampleSize *= 2;
+        }
+
+        BitmapFactory.Options options = new BitmapFactory.Options();
+        options.inSampleSize = sampleSize;
+        options.inPreferredConfig = Bitmap.Config.ARGB_8888;
+        try (InputStream stream = context.getContentResolver().openInputStream(uri)) {
+            return stream == null ? null : BitmapFactory.decodeStream(stream, null, options);
+        } catch (Exception e) {
+            Log.w(TAG, "Unable to decode custom icon", e);
+            return null;
+        }
+    }
+}

@@ -590,17 +590,22 @@ constructor(
             info.bitmap = getDefaultIcon(info.user)
         }
 
-        // apply package override
-        if (!Flags.enableSupportForArchiving() || !info.isArchived) return
+        // Apply the package override for archived apps before per-app customization.
+        if (Flags.enableSupportForArchiving() && info.isArchived) {
+            val targetPackage = info.targetPackage
+            if (targetPackage != null) {
+                val packageEntry = getInMemoryPackageEntryLocked(targetPackage, info.user)
+                if (packageEntry != null && !packageEntry.bitmap.isLowRes) {
+                    info.appTitle = Utilities.trim(info.title)
+                    info.title = Utilities.trim(packageEntry.title)
+                    info.contentDescription = packageEntry.contentDescription
+                    info.bitmap = packageEntry.bitmap
+                }
+            }
+        }
 
-        val targetPackage = info.targetPackage ?: return
-        val packageEntry = getInMemoryPackageEntryLocked(targetPackage, info.user)
-        if (packageEntry == null || packageEntry.bitmap.isLowRes) return
-
-        info.appTitle = Utilities.trim(info.title)
-        info.title = Utilities.trim(packageEntry.title)
-        info.contentDescription = packageEntry.contentDescription
-        info.bitmap = packageEntry.bitmap
+        // User-defined icon and label overrides are applied last so they survive cache updates.
+        AppIconOverrides.apply(context, info)
     }
 
     fun updateSessionCache(key: PackageUserKey, info: SessionInfo) =

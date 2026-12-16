@@ -31,6 +31,7 @@ import com.android.launcher3.AbstractFloatingView;
 import com.android.launcher3.AbstractFloatingViewHelper;
 import com.android.launcher3.DropTargetHandler;
 import com.android.launcher3.Flags;
+import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherModel;
 import com.android.launcher3.LauncherSettings;
 import com.android.launcher3.R;
@@ -506,6 +507,33 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
     protected void dismissTaskMenuView() {
         mAbstractFloatingViewHelper.closeOpenViews(mTarget, true,
                 AbstractFloatingView.TYPE_ALL & ~AbstractFloatingView.TYPE_REBIND_SAFE);
+    }
+
+
+    public static final Factory<ActivityContext> EDIT_APP =
+            (activity, itemInfo, originalView) -> {
+                if (itemInfo.itemType != LauncherSettings.Favorites.ITEM_TYPE_APPLICATION
+                        || itemInfo.getTargetComponent() == null
+                        || !(itemInfo instanceof ItemInfoWithIcon)) {
+                    return null;
+                }
+                return new EditApp<>(activity, itemInfo, originalView);
+            };
+
+    /** Opens the per-app name and icon editor. */
+    public static class EditApp<T extends ActivityContext> extends SystemShortcut<T> {
+        public EditApp(T target, ItemInfo itemInfo, @NonNull View originalView) {
+            super(android.R.drawable.ic_menu_edit, R.string.edit_app, target,
+                    itemInfo, originalView);
+        }
+
+        @Override
+        public void onClick(View view) {
+            dismissTaskMenuView();
+            if (mTarget instanceof Launcher launcher) {
+                AppIconEditor.show(launcher, mItemInfo);
+            }
+        }
     }
 
     public static final Factory<ActivityContext> BUBBLE_SHORTCUT =
