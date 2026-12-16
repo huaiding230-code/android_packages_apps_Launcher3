@@ -198,6 +198,8 @@ jobs:
               "external/ow2-asm",
               "hardware/interfaces",
               "hardware/lineage/interfaces",
+              "kernel/configs",
+              "system/sepolicy",
               "lineage-sdk",
               "system/tools/aidl",
               "system/tools/hidl",
@@ -242,6 +244,8 @@ jobs:
               "lineage-sdk",
               "hardware/interfaces",
               "hardware/lineage/interfaces",
+              "kernel/configs",
+              "system/sepolicy",
               "system/tools/aidl",
               "system/tools/hidl",
               "system/tools/xsdc",
@@ -285,6 +289,8 @@ jobs:
             lineage-sdk/Android.bp
             hardware/interfaces/compatibility_matrices/build/Android.bp
             hardware/lineage/interfaces/Android.bp
+            kernel/configs/build/Android.bp
+            system/sepolicy/build/soong/Android.bp
             system/tools/aidl/build/Android.bp
             system/tools/hidl/build/Android.bp
             system/tools/xsdc/build/Android.bp
