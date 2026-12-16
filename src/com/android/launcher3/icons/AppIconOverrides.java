@@ -105,6 +105,14 @@ public final class AppIconOverrides {
                 .apply();
         if (oldUri != null) {
             ICON_CACHE.remove(componentKey(component, user) + ":" + oldUri);
+            if (!oldUri.equals(uri.toString())) {
+                try {
+                    context.getContentResolver().releasePersistableUriPermission(
+                            Uri.parse(oldUri), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                } catch (SecurityException ignored) {
+                    // The provider may already have revoked the grant.
+                }
+            }
         }
         return true;
     }
@@ -165,7 +173,7 @@ public final class AppIconOverrides {
         if (bitmap == null) return;
 
         try (LauncherIcons iconFactory = LauncherIcons.obtain(context)) {
-            BitmapInfo icon = iconFactory.createIconBitmap(bitmap);
+            BitmapInfo icon = iconFactory.createIconBitmap(bitmap, false);
             ICON_CACHE.put(cacheKey, icon);
             item.bitmap = icon;
         } catch (RuntimeException e) {
