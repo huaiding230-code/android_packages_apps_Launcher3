@@ -290,7 +290,7 @@ jobs:
           export ALLOW_MISSING_DEPENDENCIES=true
 
           source build/envsetup.sh
-          lunch aosp_arm64-userdebug
+          lunch aosp_arm64 trunk_staging userdebug
 
           PRODUCT="$(get_build_var TARGET_PRODUCT)"
           DEVICE="$(get_build_var TARGET_DEVICE)"
