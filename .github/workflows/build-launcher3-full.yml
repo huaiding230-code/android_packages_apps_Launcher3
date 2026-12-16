@@ -103,6 +103,27 @@ jobs:
           if not all((picker_dir / name).is_file() for name in keep):
               raise SystemExit("Required no-op widget-picker interface files are missing")
 
+          # The standalone build has no widgets. Remove the custom-widget manager
+          # from ModelInitializer's Dagger graph so R8 cannot leave a factory
+          # referring to a class that the no-widget APK does not need.
+          model = Path("src/com/android/launcher3/model/ModelInitializer.kt")
+          model_source = model.read_text()
+          old_import = "import com.android.launcher3.widget.custom.CustomWidgetManager\\n"
+          old_injection = "    private val customWidgetManager: CustomWidgetManager,\\n"
+          old_callback = '''        // Custom widgets
+          lifeCycle.addCloseable(
+              customWidgetManager.addWidgetRefreshCallback {
+                  model.reloadIfActive("custom-widgets-refresh")
+              }
+          )
+
+'''
+          for label, old in (("import", old_import), ("constructor dependency", old_injection), ("initialization callback", old_callback)):
+              if model_source.count(old) != 1:
+                  raise SystemExit(f"ModelInitializer {label} did not match expected source")
+              model_source = model_source.replace(old, "", 1)
+          model.write_text(model_source)
+
           shutil.rmtree("modules/widgetpicker", ignore_errors=True)
           PY
 
