@@ -43,6 +43,11 @@ jobs:
           } >> "$GITHUB_ENV"
           df -h /
           df -h "$GITHUB_WORKSPACE"
+          WORK_FREE_MB="$(df -Pm "$GITHUB_WORKSPACE" | awk 'NR == 2 {print $4}')"
+          if [ "$WORK_FREE_MB" -lt 75000 ]; then
+            echo "::error::Full-source build needs at least 75 GB free workspace storage; found ${WORK_FREE_MB} MB."
+            exit 1
+          fi
 
       - name: Check host tools and fetch only missing utilities
         timeout-minutes: 10
