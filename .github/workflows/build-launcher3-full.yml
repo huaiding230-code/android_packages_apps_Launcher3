@@ -20,7 +20,7 @@ jobs:
     timeout-minutes: 180
     steps:
       - name: Checkout standalone Gradle build base
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: yuchuangu85/Launcher3
           ref: 3a6959f7321d3107b4db8152ae1f961c4e0e4d52
@@ -29,13 +29,13 @@ jobs:
           lfs: true
 
       - name: Checkout Launcher3 fork
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: launcher-source
           fetch-depth: 1
 
       - name: Set up Java 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '21'
@@ -299,7 +299,7 @@ jobs:
           sha256sum "$GITHUB_WORKSPACE/dist/Launcher3-Standalone.apk" | tee "$GITHUB_WORKSPACE/dist/SHA256SUMS.txt"
 
       - name: Upload standalone APK
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: Launcher3-Standalone-optimized-no-widgets
           path: dist/
