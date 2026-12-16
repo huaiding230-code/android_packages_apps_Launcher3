@@ -875,10 +875,10 @@ public class Launcher extends StatefulActivity<LauncherState>
     @Override
     public void onActivityResult(
             final int requestCode, final int resultCode, final Intent data) {
+        mPendingActivityRequestCode = -1;
         if (AppIconEditor.onActivityResult(this, requestCode, resultCode, data)) {
             return;
         }
-        mPendingActivityRequestCode = -1;
         handleActivityResult(requestCode, resultCode, data);
     }
 
