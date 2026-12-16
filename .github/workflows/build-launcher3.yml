@@ -31,8 +31,12 @@ jobs:
         timeout-minutes: 2
         run: |
           set -euo pipefail
-          WORK_HOME="${GITHUB_WORKSPACE}/.home"
-          WORK_TMP="${GITHUB_WORKSPACE}/.tmp"
+          # Keep TMPDIR/HOME short: Repo uses AF_UNIX sockets with a strict
+          # path-length limit. The short symlink still points to workspace storage.
+          WORK_LINK="/tmp/l3w"
+          ln -sfn "$GITHUB_WORKSPACE" "$WORK_LINK"
+          WORK_HOME="$WORK_LINK/.home"
+          WORK_TMP="$WORK_LINK/.tmp"
           mkdir -p "$WORK_HOME" "$WORK_TMP" "$WORK_HOME/.cache"
           {
             echo "HOME=$WORK_HOME"
