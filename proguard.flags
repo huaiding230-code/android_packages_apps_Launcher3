@@ -83,3 +83,8 @@
     <fields>;
     <init>(...);
 }
+
+# Keep LauncherAtom protobuf members accessed by reflection.
+# protobuf runtime through reflection (for example pageIndex_ and index_).
+-keep class com.android.launcher3.logger.LauncherAtom { *; }
+-keep class com.android.launcher3.logger.LauncherAtom$* { *; }
