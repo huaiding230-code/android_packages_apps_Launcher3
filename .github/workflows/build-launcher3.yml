@@ -7,7 +7,6 @@ on:
 
 permissions:
   contents: read
-  actions: write
 
 concurrency:
   group: launcher3-quickstep-apk
@@ -18,18 +17,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 360
     steps:
-      - name: Cancel previous Launcher3 builds
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set +e
-          RUN_IDS="$(gh api "repos/${GITHUB_REPOSITORY}/actions/runs?per_page=100" --jq ".workflow_runs[] | select(.id != ${GITHUB_RUN_ID} and .status != \"completed\") | .id")"
-          for RUN_ID in $RUN_IDS; do
-            echo "Canceling previous run: $RUN_ID"
-            gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/runs/$RUN_ID/cancel"
-          done
-          set -e
-
       - name: Expand runner disk space
         uses: easimon/maximize-build-space@master
         with:
@@ -40,6 +27,33 @@ jobs:
           remove-codeql: 'true'
           remove-docker-images: 'true'
 
+      - name: Move HOME and temporary files to workspace storage
+        timeout-minutes: 2
+        run: |
+          set -euo pipefail
+          WORK_HOME="${GITHUB_WORKSPACE}/.home"
+          WORK_TMP="${GITHUB_WORKSPACE}/.tmp"
+          mkdir -p "$WORK_HOME" "$WORK_TMP" "$WORK_HOME/.cache"
+          {
+            echo "HOME=$WORK_HOME"
+            echo "TMPDIR=$WORK_TMP"
+            echo "TMP=$WORK_TMP"
+            echo "TEMP=$WORK_TMP"
+            echo "XDG_CACHE_HOME=$WORK_HOME/.cache"
+            echo "GRADLE_USER_HOME=$WORK_HOME/.gradle"
+          } >> "$GITHUB_ENV"
+
+          ROOT_FREE_MB="$(df -Pm / | awk 'NR == 2 {print $4}')"
+          WORK_FREE_MB="$(df -Pm "$GITHUB_WORKSPACE" | awk 'NR == 2 {print $4}')"
+          echo "Root free space: ${ROOT_FREE_MB} MB"
+          echo "Workspace free space: ${WORK_FREE_MB} MB"
+          if [ "$WORK_FREE_MB" -lt 50000 ]; then
+            echo "::error::Workspace storage is below 50 GB; refusing to start Android source sync."
+            exit 1
+          fi
+          df -h /
+          df -h "$GITHUB_WORKSPACE"
+
       - name: Check runner tools and fetch only missing host utilities
         timeout-minutes: 10
         run: |
@@ -47,6 +61,7 @@ jobs:
           HOST_TOOLS="${GITHUB_WORKSPACE}/.host-tools"
           HOST_DEBS="${GITHUB_WORKSPACE}/.host-debs"
           mkdir -p "$HOST_TOOLS" "$HOST_DEBS"
+
           MISSING_PACKAGES=()
           for PACKAGE in gperf libxml2-utils; do
             STATUS="$(dpkg-query -W -f='${db:Status-Status}' "$PACKAGE" 2>/dev/null || true)"
@@ -92,10 +107,12 @@ jobs:
       - name: Configure repo tool
         timeout-minutes: 5
         run: |
+          set -euo pipefail
           mkdir -p "${HOME}/bin"
-          curl --connect-timeout 20 --max-time 90 -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o "${HOME}/bin/repo"
+          curl --retry 3 --connect-timeout 20 --max-time 90 -fsSL https://storage.googleapis.com/git-repo-downloads/repo -o "${HOME}/bin/repo"
           chmod a+x "${HOME}/bin/repo"
           echo "${HOME}/bin" >> "${GITHUB_PATH}"
+          "${HOME}/bin/repo" version
 
       - name: Sync minimal Android build dependencies
         timeout-minutes: 90
@@ -108,9 +125,16 @@ jobs:
           repo manifest -o /tmp/launcher3-manifest-expanded.xml
 
           python3 - <<'PY' > /tmp/launcher3-sync-paths
+          import sys
           import xml.etree.ElementTree as ET
 
-          root = ET.parse("/tmp/launcher3-manifest-expanded.xml").getroot()
+          manifest = ET.parse("/tmp/launcher3-manifest-expanded.xml").getroot()
+          projects = {}
+          for project in manifest.iter("project"):
+              path = project.attrib.get("path") or project.attrib.get("name", "")
+              if path:
+                  projects[path] = project
+
           selected = set()
           excluded_prefixes = (
               "device/", "vendor/", "kernel/", "hardware/",
@@ -125,83 +149,174 @@ jobs:
               "external/drm_hwcomposer",
           }
 
-          for project in root.iter("project"):
-              path = project.attrib.get("path", project.attrib.get("name", ""))
-              groups = set(project.attrib.get("groups", "").split(","))
-              if not path:
-                  continue
+          for path, project in projects.items():
               if path.startswith(excluded_prefixes) and path != "vendor/lineage":
                   continue
-              if path in excluded_paths:
+              if path in excluded_paths or path.startswith("external/deqp"):
                   continue
-              if path.startswith("external/deqp"):
-                  continue
-              if not groups or "pdk-fs" in groups or "sysui-studio" in groups:
+
+              groups = {
+                  group.strip()
+                  for group in project.attrib.get("groups", "").split(",")
+                  if group.strip()
+              }
+              if "pdk-fs" in groups or "sysui-studio" in groups:
                   selected.add(path)
 
+          # Launcher3, LineageOS and Dagger/Kotlin build dependencies outside
+          # the pdk-fs/sysui-studio manifest groups.
           required = {
               "build/blueprint",
-              "external/dagger2",
-              "external/kotlinc",
-              "external/kotlinx.coroutines",
-              "external/javapoet",
-              "external/guava",
-              "external/jsr305",
-              "external/auto",
-              "system/core",
+              "device/common",
               "device/generic/arm64",
               "device/generic/common",
+              "external/auto",
+              "external/dagger2",
+              "external/error_prone",
+              "external/google-java-format",
+              "external/guava",
+              "external/jakarta.inject",
+              "external/javapoet",
+              "external/jspecify",
+              "external/jsr305",
+              "external/kotlin-compose-compiler",
+              "external/kotlin.metadata",
+              "external/kotlinc",
+              "external/kotlinpoet",
+              "external/kotlinx.atomicfu",
+              "external/kotlinx.coroutines",
+              "external/kotlinx.metadata",
+              "external/kotlinx.serialization",
+              "external/ksp",
+              "external/lottie",
+              "external/ow2-asm",
+              "hardware/lineage/interfaces",
+              "lineage-sdk",
+              "prebuilts/module_sdk/MediaProvider",
+              "system/core",
               "vendor/lineage",
           }
-          available = {
-              project.attrib.get("path", project.attrib.get("name", ""))
-              for project in root.iter("project")
+
+          available = set(projects)
+          missing_required = sorted(required - available)
+          if missing_required:
+              print(
+                  "::error::Required projects are absent from the expanded manifest: "
+                  + ", ".join(missing_required),
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+
+          selected.update(required)
+
+          critical = {
+              "build/make",
+              "build/soong",
+              "build/blueprint",
+              "packages/apps/Launcher3",
+              "frameworks/base",
+              "frameworks/libs/systemui",
+              "frameworks/proto_logging",
+              "packages/providers/MediaProvider",
+              "prebuilts/build-tools",
+              "prebuilts/clang/host/linux-x86",
+              "prebuilts/jdk/jdk21",
+              "prebuilts/sdk",
+              "external/protobuf",
+              "lineage-sdk",
+              "hardware/lineage/interfaces",
+              "vendor/lineage",
           }
-          selected.update(required & available)
+          missing_critical = sorted(critical - selected)
+          if missing_critical:
+              print(
+                  "::error::Critical Launcher3 build projects were filtered out: "
+                  + ", ".join(missing_critical),
+                  file=sys.stderr,
+              )
+              sys.exit(1)
 
           print("\n".join(sorted(selected)))
           print(
-              f"Selected {len(selected)} projects; excluded device/vendor/kernel and unrelated test trees.",
-              file=__import__("sys").stderr,
+              f"Selected {len(selected)} projects; verified {len(required)} explicit dependencies.",
+              file=sys.stderr,
           )
           PY
 
           mapfile -t SYNC_PATHS < /tmp/launcher3-sync-paths
-          if [ "${#SYNC_PATHS[@]}" -lt 20 ]; then
-            echo "::error::Manifest filter selected only ${#SYNC_PATHS[@]} projects; refusing an invalid partial sync."
+          if [ "${#SYNC_PATHS[@]}" -lt 220 ]; then
+            echo "::error::Manifest filter selected only ${#SYNC_PATHS[@]} projects; refusing an incomplete sync."
             cat /tmp/launcher3-sync-paths
             exit 1
           fi
-          echo "Syncing ${#SYNC_PATHS[@]} selected projects instead of the full manifest."
+
+          echo "Syncing ${#SYNC_PATHS[@]} validated projects."
           repo sync -c -j6 --no-clone-bundle --no-tags --optimized-fetch "${SYNC_PATHS[@]}"
+
+          for REQUIRED_FILE in             build/envsetup.sh             build/soong/rust/config/global.go             vendor/lineage/build/envsetup.sh             vendor/lineage/vars/aosp_target_release             vendor/lineage/tools/get_clang_version.py             lineage-sdk/Android.bp             hardware/lineage/interfaces/Android.bp             packages/apps/Launcher3/Android.bp; do
+            test -f "$REQUIRED_FILE" || {
+              echo "::error::Required build file is missing after sync: $REQUIRED_FILE"
+              exit 1
+            }
+          done
 
       - name: Apply Launcher3 fork
         timeout-minutes: 5
         run: |
+          set -euo pipefail
           cd "${GITHUB_WORKSPACE}/android"
           git -C packages/apps/Launcher3 fetch --depth=1 https://github.com/huaiding230-code/android_packages_apps_Launcher3.git lineage-24.0
           git -C packages/apps/Launcher3 reset --hard FETCH_HEAD
+          test -f packages/apps/Launcher3/Android.bp
+          grep -q 'name: "Launcher3QuickStep"' packages/apps/Launcher3/Android.bp
+          git -C packages/apps/Launcher3 rev-parse HEAD
 
       - name: Build Launcher3 QuickStep
         timeout-minutes: 180
         run: |
           set -euo pipefail
           cd "${GITHUB_WORKSPACE}/android"
+          export SOONG_ALLOW_MISSING_DEPENDENCIES=true
+          export ALLOW_MISSING_DEPENDENCIES=true
+
           source build/envsetup.sh
           lunch aosp_arm64-userdebug
+
+          PRODUCT="$(get_build_var TARGET_PRODUCT)"
+          DEVICE="$(get_build_var TARGET_DEVICE)"
+          VARIANT="$(get_build_var TARGET_BUILD_VARIANT)"
+          echo "Build product: $PRODUCT"
+          echo "Build device: $DEVICE"
+          echo "Build variant: $VARIANT"
+          test "$PRODUCT" = "aosp_arm64"
+          test "$DEVICE" = "generic_arm64"
+          test "$VARIANT" = "userdebug"
+
           m -j2 Launcher3QuickStep
+
           mkdir -p "${GITHUB_WORKSPACE}/dist"
-          APK="$(find out/target/product/generic_arm64 -type f -path '*/system_ext/priv-app/Launcher3QuickStep/Launcher3QuickStep.apk' -print -quit 2>/dev/null || true)"
-          if [ -z "$APK" ]; then
-            APK="$(find out/soong/.intermediates/packages/apps/Launcher3/Launcher3QuickStep -type f -name '*.apk' -print -quit 2>/dev/null || true)"
+          PRODUCT_OUT="$(get_build_var PRODUCT_OUT)"
+          APK="$PRODUCT_OUT/system_ext/priv-app/Launcher3QuickStep/Launcher3QuickStep.apk"
+          if [ ! -f "$APK" ]; then
+            APK="$(find "$PRODUCT_OUT" -type f -name 'Launcher3QuickStep.apk' -print -quit)"
           fi
-          if [ -z "$APK" ]; then
+          if [ -z "$APK" ] || [ ! -f "$APK" ]; then
             echo "::error::Launcher3QuickStep.apk was not produced."
-            find out/soong/.intermediates/packages/apps/Launcher3 -maxdepth 5 -type f -name '*.apk' -print 2>/dev/null || true
+            find out/soong/.intermediates/packages/apps/Launcher3/Launcher3QuickStep -type f -name '*.apk' -print 2>/dev/null || true
             exit 1
           fi
+
+          AAPT2="$ANDROID_BUILD_TOP/prebuilts/build-tools/linux-x86/bin/aapt2"
+          APKSIGNER="$ANDROID_BUILD_TOP/prebuilts/build-tools/linux-x86/bin/apksigner"
+          test -x "$AAPT2"
+          test -x "$APKSIGNER"
+          "$AAPT2" dump badging "$APK" | tee "${GITHUB_WORKSPACE}/dist/badging.txt"
+          grep -F "package: name='com.android.launcher3'" "${GITHUB_WORKSPACE}/dist/badging.txt"
+          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "${GITHUB_WORKSPACE}/dist/signature.txt"
+
           cp "$APK" "${GITHUB_WORKSPACE}/dist/Launcher3QuickStep.apk"
           sha256sum "${GITHUB_WORKSPACE}/dist/Launcher3QuickStep.apk" | tee "${GITHUB_WORKSPACE}/dist/SHA256SUMS.txt"
+          ls -lh "${GITHUB_WORKSPACE}/dist/Launcher3QuickStep.apk"
 
       - name: Upload test APK
         uses: actions/upload-artifact@v4
