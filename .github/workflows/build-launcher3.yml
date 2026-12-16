@@ -190,6 +190,32 @@ jobs:
           fi
           test -n "$APK" && test -f "$APK"
           cp "$APK" "${GITHUB_WORKSPACE}/dist/Launcher3QuickStep.apk"
+
+          AAPT2=""
+          AAPT2_CANDIDATES=(
+            "$ANDROID_BUILD_TOP/prebuilts/build-tools/linux-x86/bin/aapt2"
+            "$ANDROID_BUILD_TOP/prebuilts/sdk/tools/linux/bin/aapt2"
+            "$ANDROID_BUILD_TOP/out/host/linux-x86/bin/aapt2"
+          )
+          for CANDIDATE in "${AAPT2_CANDIDATES[@]}"; do
+            if [ -x "$CANDIDATE" ]; then
+              AAPT2="$CANDIDATE"
+              break
+            fi
+          done
+          if [ -z "$AAPT2" ]; then
+            echo "::error::aapt2 was not found; cannot verify the final APK manifest."
+            exit 1
+          fi
+
+          "$AAPT2" dump badging "${GITHUB_WORKSPACE}/dist/Launcher3QuickStep.apk" | tee "${GITHUB_WORKSPACE}/dist/badging.txt"
+          grep -F "package: name='com.android.launcher3'" "${GITHUB_WORKSPACE}/dist/badging.txt"
+          "$AAPT2" dump permissions "${GITHUB_WORKSPACE}/dist/Launcher3QuickStep.apk" | tee "${GITHUB_WORKSPACE}/dist/permissions.txt"
+          if grep -Fq "android.permission.INTERNET" "${GITHUB_WORKSPACE}/dist/permissions.txt"; then
+            echo "::error::Launcher3 APK still declares INTERNET permission."
+            exit 1
+          fi
+
           prebuilts/jdk/jdk21/linux-x86/bin/java -jar prebuilts/sdk/tools/linux/lib/apksigner.jar verify --verbose "${GITHUB_WORKSPACE}/dist/Launcher3QuickStep.apk"
           sha256sum "${GITHUB_WORKSPACE}/dist/Launcher3QuickStep.apk" | tee "${GITHUB_WORKSPACE}/dist/SHA256SUMS.txt"
 
