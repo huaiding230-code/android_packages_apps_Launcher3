@@ -83,7 +83,11 @@ jobs:
           for project in root.iter("project"):
               path = project.attrib.get("path", project.attrib.get("name", ""))
               groups = set(project.attrib.get("groups", "").split(","))
-              if not path or path.startswith(excluded_prefixes) or path in excluded_paths:
+              if not path:
+                  continue
+              if path.startswith(excluded_prefixes) and path != "vendor/lineage":
+                  continue
+              if path in excluded_paths:
                   continue
               if path.startswith("external/deqp"):
                   continue
@@ -103,6 +107,7 @@ jobs:
               "system/core",
               "device/generic/arm64",
               "device/generic/common",
+              "vendor/lineage",
           }
           available = {
               p.attrib.get("path", p.attrib.get("name", ""))
