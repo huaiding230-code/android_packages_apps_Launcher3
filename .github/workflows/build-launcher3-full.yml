@@ -9,6 +9,7 @@ on:
       - src/**
       - res/**
       - AndroidManifest*.xml
+      - proguard.flags
   workflow_dispatch:
 
 permissions:
