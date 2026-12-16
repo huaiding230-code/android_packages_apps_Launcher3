@@ -70,9 +70,11 @@ jobs:
             done
           fi
 
+          export PATH="$HOST_TOOLS/usr/bin:$PATH"
           echo "$HOST_TOOLS/usr/bin" >> "$GITHUB_PATH"
           if [ -d "$HOST_TOOLS/usr/lib/x86_64-linux-gnu" ]; then
-            echo "LD_LIBRARY_PATH=$HOST_TOOLS/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+            export LD_LIBRARY_PATH="$HOST_TOOLS/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}"
+            echo "LD_LIBRARY_PATH=$LD_LIBRARY_PATH" >> "$GITHUB_ENV"
           fi
 
           for TOOL in bash bc bison curl flex g++ gcc git git-lfs gpg gperf make python3 rsync unzip zip xmllint; do
