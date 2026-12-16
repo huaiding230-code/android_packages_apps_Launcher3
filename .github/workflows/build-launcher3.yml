@@ -4,6 +4,9 @@ on:
   push:
     branches:
       - lineage-24.0
+    paths-ignore:
+      - ".github/workflows/build-launcher3.yml"
+      - ".github/workflows/build-launcher3-full.yml"
 
 permissions:
   contents: read
