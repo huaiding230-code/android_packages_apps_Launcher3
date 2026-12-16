@@ -203,6 +203,7 @@ constructor(
             }
 
         try {
+            // MODEL_EXECUTOR exposes the Runnable submit overload; use execute with FutureTask.
             val future =
                 FutureTask(
                     Callable {
