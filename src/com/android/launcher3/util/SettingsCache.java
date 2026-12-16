@@ -36,7 +36,7 @@ import com.android.launcher3.dagger.ApplicationContext;
 import com.android.launcher3.dagger.LauncherAppSingleton;
 import com.android.launcher3.dagger.LauncherBaseAppComponent;
 
-import lineageos.providers.LineageSettings;
+import java.lang.reflect.Method;
 
 import java.util.Map;
 import java.util.Set;
@@ -82,17 +82,20 @@ public class SettingsCache extends ContentObserver {
     public static final Uri TOUCHPAD_NATURAL_SCROLLING = Settings.System.getUriFor(
             "touchpad_natural_scrolling");
 
-    /** Lineage taskbar setting URIs shared with non-Quickstep Launcher3 builds. */
+    /** Lineage taskbar settings, accessed without a compile-time platform SDK dependency. */
+    private static final String LINEAGE_SYSTEM_CONTENT_URI =
+            "content://lineagesettings/system";
+    private static final String ENABLE_TASKBAR = "enable_taskbar";
+    private static final String NAVIGATION_BAR_HINT = "navigation_bar_hint";
     public static final Uri ENABLE_TASKBAR_URI =
-            LineageSettings.System.getUriFor(LineageSettings.System.ENABLE_TASKBAR);
+            Uri.parse(LINEAGE_SYSTEM_CONTENT_URI + "/" + ENABLE_TASKBAR);
     public static final Uri NAVIGATION_BAR_HINT_URI =
-            LineageSettings.System.getUriFor(LineageSettings.System.NAVIGATION_BAR_HINT);
+            Uri.parse(LINEAGE_SYSTEM_CONTENT_URI + "/" + NAVIGATION_BAR_HINT);
 
     private static final String SYSTEM_URI_PREFIX = Settings.System.CONTENT_URI.toString();
     private static final String GLOBAL_URI_PREFIX = Settings.Global.CONTENT_URI.toString();
 
-    private static final String LINEAGE_SYSTEM_URI_PREFIX =
-            LineageSettings.System.CONTENT_URI.toString();
+    private static final String LINEAGE_SYSTEM_URI_PREFIX = LINEAGE_SYSTEM_CONTENT_URI;
 
     private final Function<Uri, MutableListenableRef<Boolean>> mListenerMapper = uri -> {
         registerUriAsync(uri);
@@ -174,6 +177,21 @@ public class SettingsCache extends ContentObserver {
         return mListenerMap.computeIfAbsent(uri, mListenerMapper);
     }
 
+    private int getLineageSystemInt(String key, int defaultValue) {
+        try {
+            Class<?> lineageSettingsSystem =
+                    Class.forName("lineageos.providers.LineageSettings$System");
+            Method getInt = lineageSettingsSystem.getMethod(
+                    "getInt", ContentResolver.class, String.class, int.class);
+            return (Integer) getInt.invoke(null, mResolver, key, defaultValue);
+        } catch (ClassNotFoundException e) {
+            return defaultValue;
+        } catch (ReflectiveOperationException | ClassCastException e) {
+            Log.w("SettingsCache", "Unable to read Lineage setting: " + key, e);
+            return defaultValue;
+        }
+    }
+
     private boolean computeNewValue(Uri keyUri) {
         String key = keyUri.getLastPathSegment();
         boolean newVal;
@@ -183,7 +201,7 @@ public class SettingsCache extends ContentObserver {
         } else if (keyUri.toString().startsWith(GLOBAL_URI_PREFIX)) {
             newVal = Settings.Global.getInt(mResolver, key, defaultValue) == 1;
         } else if (keyUri.toString().startsWith(LINEAGE_SYSTEM_URI_PREFIX)) {
-            newVal = LineageSettings.System.getInt(mResolver, key, defaultValue) == 1;
+            newVal = getLineageSystemInt(key, defaultValue) == 1;
         } else { // SETTING_SECURE
             newVal = Settings.Secure.getInt(mResolver, key, defaultValue) == 1;
         }
