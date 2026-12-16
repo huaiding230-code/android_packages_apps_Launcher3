@@ -192,6 +192,7 @@ jobs:
               "external/ow2-asm",
               "hardware/lineage/interfaces",
               "lineage-sdk",
+              "prebuilts/go/linux-x86",
               "prebuilts/module_sdk/MediaProvider",
               "system/core",
               "vendor/lineage",
@@ -220,6 +221,7 @@ jobs:
               "packages/providers/MediaProvider",
               "prebuilts/build-tools",
               "prebuilts/clang/host/linux-x86",
+              "prebuilts/go/linux-x86",
               "prebuilts/jdk/jdk21",
               "prebuilts/sdk",
               "external/protobuf",
@@ -256,6 +258,7 @@ jobs:
           REQUIRED_FILES=(
             build/envsetup.sh
             build/soong/rust/config/global.go
+            prebuilts/go/linux-x86/bin/go
             vendor/lineage/build/envsetup.sh
             vendor/lineage/vars/aosp_target_release
             vendor/lineage/tools/get_clang_version.py
@@ -269,6 +272,10 @@ jobs:
               exit 1
             }
           done
+          test -x prebuilts/go/linux-x86/bin/go || {
+            echo "::error::Go prebuilt is missing or not executable: prebuilts/go/linux-x86/bin/go"
+            exit 1
+          }
 
       - name: Apply Launcher3 fork
         timeout-minutes: 5
