@@ -73,6 +73,7 @@ jobs:
           done
           cp "$SOURCE/AndroidManifest.xml" AndroidManifest.xml
           cp "$SOURCE/AndroidManifest-common.xml" AndroidManifest-common.xml
+          cp "$SOURCE/proguard.flags" proguard.flags
 
           # Use the no-op picker binding and drop widget-only startup dependencies.
           python3 - <<'PY'
