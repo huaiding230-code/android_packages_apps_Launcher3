@@ -20,7 +20,6 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.net.Uri;
@@ -171,8 +170,6 @@ public final class AppIconOverrides {
             item.bitmap = icon;
         } catch (RuntimeException e) {
             Log.w(TAG, "Unable to create custom launcher icon", e);
-        } finally {
-            if (!bitmap.isRecycled()) bitmap.recycle();
         }
     }
 
