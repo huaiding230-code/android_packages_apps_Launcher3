@@ -253,7 +253,17 @@ jobs:
           echo "Syncing ${#SYNC_PATHS[@]} validated projects."
           repo sync -c -j6 --no-clone-bundle --no-tags --optimized-fetch "${SYNC_PATHS[@]}"
 
-          for REQUIRED_FILE in             build/envsetup.sh             build/soong/rust/config/global.go             vendor/lineage/build/envsetup.sh             vendor/lineage/vars/aosp_target_release             vendor/lineage/tools/get_clang_version.py             lineage-sdk/Android.bp             hardware/lineage/interfaces/Android.bp             packages/apps/Launcher3/Android.bp; do
+          REQUIRED_FILES=(
+            build/envsetup.sh
+            build/soong/rust/config/global.go
+            vendor/lineage/build/envsetup.sh
+            vendor/lineage/vars/aosp_target_release
+            vendor/lineage/tools/get_clang_version.py
+            lineage-sdk/Android.bp
+            hardware/lineage/interfaces/Android.bp
+            packages/apps/Launcher3/Android.bp
+          )
+          for REQUIRED_FILE in "${REQUIRED_FILES[@]}"; do
             test -f "$REQUIRED_FILE" || {
               echo "::error::Required build file is missing after sync: $REQUIRED_FILE"
               exit 1
@@ -306,13 +316,28 @@ jobs:
             exit 1
           fi
 
-          AAPT2="$ANDROID_BUILD_TOP/prebuilts/build-tools/linux-x86/bin/aapt2"
-          APKSIGNER="$ANDROID_BUILD_TOP/prebuilts/build-tools/linux-x86/bin/apksigner"
-          test -x "$AAPT2"
-          test -x "$APKSIGNER"
+          AAPT2=""
+          AAPT2_CANDIDATES=(
+            "$ANDROID_BUILD_TOP/prebuilts/build-tools/linux-x86/bin/aapt2"
+            "$ANDROID_BUILD_TOP/prebuilts/sdk/tools/linux/bin/aapt2"
+            "$ANDROID_BUILD_TOP/out/host/linux-x86/bin/aapt2"
+          )
+          for CANDIDATE in "${AAPT2_CANDIDATES[@]}"; do
+            if [ -x "$CANDIDATE" ]; then
+              AAPT2="$CANDIDATE"
+              break
+            fi
+          done
+          if [ -z "$AAPT2" ]; then
+            echo "::error::aapt2 was not found in prebuilts or host tools."
+            exit 1
+          fi
+
+          APKSIGNER_JAR="$ANDROID_BUILD_TOP/prebuilts/sdk/tools/linux/lib/apksigner.jar"
+          test -f "$APKSIGNER_JAR"
           "$AAPT2" dump badging "$APK" | tee "${GITHUB_WORKSPACE}/dist/badging.txt"
           grep -F "package: name='com.android.launcher3'" "${GITHUB_WORKSPACE}/dist/badging.txt"
-          "$APKSIGNER" verify --verbose --print-certs "$APK" | tee "${GITHUB_WORKSPACE}/dist/signature.txt"
+          java -jar "$APKSIGNER_JAR" verify --verbose --print-certs "$APK" | tee "${GITHUB_WORKSPACE}/dist/signature.txt"
 
           cp "$APK" "${GITHUB_WORKSPACE}/dist/Launcher3QuickStep.apk"
           sha256sum "${GITHUB_WORKSPACE}/dist/Launcher3QuickStep.apk" | tee "${GITHUB_WORKSPACE}/dist/SHA256SUMS.txt"
