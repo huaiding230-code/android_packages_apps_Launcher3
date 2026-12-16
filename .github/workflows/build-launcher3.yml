@@ -40,13 +40,15 @@ jobs:
           remove-codeql: 'true'
           remove-docker-images: 'true'
 
-      - name: Check runner tools and install only missing packages
+      - name: Check runner tools and fetch only missing host utilities
         timeout-minutes: 10
         run: |
           set -euo pipefail
-          REQUIRED_PACKAGES=(bc gperf libxml2-utils zlib1g-dev)
+          HOST_TOOLS="${GITHUB_WORKSPACE}/.host-tools"
+          HOST_DEBS="${GITHUB_WORKSPACE}/.host-debs"
+          mkdir -p "$HOST_TOOLS" "$HOST_DEBS"
           MISSING_PACKAGES=()
-          for PACKAGE in "${REQUIRED_PACKAGES[@]}"; do
+          for PACKAGE in gperf libxml2-utils; do
             STATUS="$(dpkg-query -W -f='${db:Status-Status}' "$PACKAGE" 2>/dev/null || true)"
             if [ "$STATUS" != "installed" ]; then
               MISSING_PACKAGES+=("$PACKAGE")
@@ -54,27 +56,33 @@ jobs:
           done
 
           if [ "${#MISSING_PACKAGES[@]}" -gt 0 ]; then
-            echo "Installing missing packages only: ${MISSING_PACKAGES[*]}"
-            timeout 240s sudo apt-get \
-              -o Acquire::Retries=2 \
-              -o Acquire::http::Timeout=20 \
-              -o Acquire::https::Timeout=20 \
-              -o DPkg::Lock::Timeout=60 update
-            timeout 240s sudo apt-get \
-              -o Acquire::Retries=2 \
-              -o Acquire::http::Timeout=20 \
-              -o Acquire::https::Timeout=20 \
-              install -y "${MISSING_PACKAGES[@]}"
-          else
-            echo "All Launcher3 build host packages are already installed."
+            echo "Fetching missing utilities into workspace: ${MISSING_PACKAGES[*]}"
+            cd "$HOST_DEBS"
+            apt-get download "${MISSING_PACKAGES[@]}"
+            shopt -s nullglob
+            DEBS=(./*.deb)
+            if [ "${#DEBS[@]}" -eq 0 ]; then
+              echo "::error::APT did not download the missing host utility packages."
+              exit 1
+            fi
+            for DEB in "${DEBS[@]}"; do
+              dpkg-deb -x "$DEB" "$HOST_TOOLS"
+            done
           fi
 
-          for TOOL in bash bc bison curl flex g++ gcc git git-lfs gpg gperf make python3 rsync unzip zip; do
+          echo "$HOST_TOOLS/usr/bin" >> "$GITHUB_PATH"
+          if [ -d "$HOST_TOOLS/usr/lib/x86_64-linux-gnu" ]; then
+            echo "LD_LIBRARY_PATH=$HOST_TOOLS/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}" >> "$GITHUB_ENV"
+          fi
+
+          for TOOL in bash bc bison curl flex g++ gcc git git-lfs gpg gperf make python3 rsync unzip zip xmllint; do
             command -v "$TOOL" >/dev/null 2>&1 || {
               echo "::error::Required host tool is missing: $TOOL"
               exit 1
             }
           done
+          gperf --version
+          xmllint --version
           java -version
           git --version
           python3 --version
