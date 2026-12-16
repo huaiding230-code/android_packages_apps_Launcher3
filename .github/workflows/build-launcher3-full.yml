@@ -2,11 +2,6 @@ name: Build Launcher3 QuickStep APK (full source)
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - lineage-24.0
-    paths:
-      - ".github/workflows/build-launcher3-full.yml"
 
 permissions:
   contents: read
