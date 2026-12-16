@@ -6,6 +6,9 @@ on:
       - lineage-24.0
     paths:
       - .github/workflows/build-launcher3-full.yml
+      - src/**
+      - res/**
+      - AndroidManifest*.xml
   workflow_dispatch:
 
 permissions:
