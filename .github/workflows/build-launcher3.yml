@@ -197,7 +197,6 @@ jobs:
               "external/lottie",
               "external/ow2-asm",
               "hardware/interfaces",
-              "hardware/lineage/interfaces",
               "kernel/configs",
               "system/sepolicy",
               "lineage-sdk",
@@ -245,7 +244,6 @@ jobs:
               "prebuilts/siso",
               "lineage-sdk",
               "hardware/interfaces",
-              "hardware/lineage/interfaces",
               "kernel/configs",
               "system/sepolicy",
               "system/tools/aidl",
@@ -292,7 +290,6 @@ jobs:
             vendor/lineage/tools/get_clang_version.py
             lineage-sdk/Android.bp
             hardware/interfaces/compatibility_matrices/build/Android.bp
-            hardware/lineage/interfaces/Android.bp
             kernel/configs/build/Android.bp
             system/sepolicy/build/soong/Android.bp
             system/tools/aidl/build/Android.bp
