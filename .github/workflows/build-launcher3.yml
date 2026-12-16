@@ -196,8 +196,12 @@ jobs:
               "external/ksp",
               "external/lottie",
               "external/ow2-asm",
+              "hardware/interfaces",
               "hardware/lineage/interfaces",
               "lineage-sdk",
+              "system/tools/aidl",
+              "system/tools/hidl",
+              "system/tools/xsdc",
               "prebuilts/go/linux-x86",
               "prebuilts/module_sdk/MediaProvider",
               "system/core",
@@ -236,7 +240,11 @@ jobs:
               "toolchain/pgo-profiles",
               "prebuilts/siso",
               "lineage-sdk",
+              "hardware/interfaces",
               "hardware/lineage/interfaces",
+              "system/tools/aidl",
+              "system/tools/hidl",
+              "system/tools/xsdc",
               "vendor/lineage",
           }
           missing_critical = sorted(critical - selected)
@@ -275,7 +283,11 @@ jobs:
             vendor/lineage/vars/aosp_target_release
             vendor/lineage/tools/get_clang_version.py
             lineage-sdk/Android.bp
+            hardware/interfaces/compatibility_matrices/build/Android.bp
             hardware/lineage/interfaces/Android.bp
+            system/tools/aidl/build/Android.bp
+            system/tools/hidl/build/Android.bp
+            system/tools/xsdc/build/Android.bp
             packages/apps/Launcher3/Android.bp
           )
           for REQUIRED_FILE in "${REQUIRED_FILES[@]}"; do

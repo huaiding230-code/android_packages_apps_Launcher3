@@ -82,6 +82,12 @@ public class SettingsCache extends ContentObserver {
     public static final Uri TOUCHPAD_NATURAL_SCROLLING = Settings.System.getUriFor(
             "touchpad_natural_scrolling");
 
+    /** Lineage taskbar setting URIs shared with non-Quickstep Launcher3 builds. */
+    public static final Uri ENABLE_TASKBAR_URI =
+            LineageSettings.System.getUriFor(LineageSettings.System.ENABLE_TASKBAR);
+    public static final Uri NAVIGATION_BAR_HINT_URI =
+            LineageSettings.System.getUriFor(LineageSettings.System.NAVIGATION_BAR_HINT);
+
     private static final String SYSTEM_URI_PREFIX = Settings.System.CONTENT_URI.toString();
     private static final String GLOBAL_URI_PREFIX = Settings.Global.CONTENT_URI.toString();
 
