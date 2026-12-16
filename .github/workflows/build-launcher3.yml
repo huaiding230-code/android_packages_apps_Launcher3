@@ -178,6 +178,7 @@ jobs:
               "external/pogreb",
               "external/starlark-go",
               "toolchain/pgo-profiles",
+              "prebuilts/siso",
               "external/google-java-format",
               "external/guava",
               "external/jakarta.inject",
@@ -233,6 +234,7 @@ jobs:
               "external/go-cmp",
               "external/protobuf",
               "toolchain/pgo-profiles",
+              "prebuilts/siso",
               "lineage-sdk",
               "hardware/lineage/interfaces",
               "vendor/lineage",
@@ -267,6 +269,7 @@ jobs:
             build/envsetup.sh
             build/soong/rust/config/global.go
             toolchain/pgo-profiles/sampling/afdo_profiles.mk
+            prebuilts/siso/linux-x86/siso
             prebuilts/go/linux-x86/bin/go
             vendor/lineage/build/envsetup.sh
             vendor/lineage/vars/aosp_target_release
