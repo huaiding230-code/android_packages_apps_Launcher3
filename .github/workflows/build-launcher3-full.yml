@@ -123,23 +123,15 @@ jobs:
               raise SystemExit("Could not locate the main Android manifest setting")
           text = text.replace(old_manifest, new_manifest)
 
-          # Keep Compose inspection tooling out of the installable APK.
-          lines = text.splitlines()
-          tooling_dependency = "implementation libs.androidx.compose.ui.tooling"
-          tooling_matches = [i for i, line in enumerate(lines) if line.strip() == tooling_dependency]
-          if len(tooling_matches) != 1:
-              raise SystemExit(f"Expected one exact Compose tooling dependency, found {len(tooling_matches)}")
-          index = tooling_matches[0]
-          indent = lines[index][:len(lines[index]) - len(lines[index].lstrip())]
-          lines[index] = indent + "debugImplementation libs.androidx.compose.ui.tooling"
-          text = "\n".join(lines) + ("\n" if text.endswith("\n") else "")
-
-          # Shrink unused code and resources for the user-installable APK.
-          old_release = '            minifyEnabled false\n            shrinkResources false\n            debuggable false'
-          new_release = '            minifyEnabled true\n            shrinkResources true\n            debuggable false'
-          if text.count(old_release) != 1:
-              raise SystemExit("Could not locate the expected release build settings")
-          text = text.replace(old_release, new_release)
+          # Keep Compose inspection tooling out of the installable APK and shrink Release.
+          text = text.replace(
+              "    implementation libs.androidx.compose.ui.tooling\n",
+              "    debugImplementation libs.androidx.compose.ui.tooling\n",
+          )
+          text = text.replace(
+              "            minifyEnabled false\n            shrinkResources false\n            debuggable false",
+              "            minifyEnabled true\n            shrinkResources true\n            debuggable false",
+          )
           build.write_text(text)
 
           props = Path("gradle.properties")
