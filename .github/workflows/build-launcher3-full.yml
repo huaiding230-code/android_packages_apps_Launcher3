@@ -135,6 +135,94 @@ jobs:
           shutil.rmtree("modules/widgetpicker", ignore_errors=True)
           PY
 
+          # SystemUI plugin APIs are compileOnly in the Android framework base.
+          # The standalone no-Quickstep launcher uses no-op plugin handling, so include only
+          # the small API contracts needed by Launcher3 classes at runtime.
+          mkdir -p src_plugins/com/android/systemui/plugins/annotations
+          cat > src_plugins/com/android/systemui/plugins/Plugin.java <<'EOF'
+          package com.android.systemui.plugins;
+
+          import android.content.Context;
+
+          public interface Plugin {
+              default int getVersion() {
+                  return -1;
+              }
+
+              default void onCreate(Context sysuiContext, Context pluginContext) { }
+
+              default void onDestroy() { }
+          }
+          EOF
+
+          cat > src_plugins/com/android/systemui/plugins/PluginLifecycleManager.java <<'EOF'
+          package com.android.systemui.plugins;
+
+          import android.content.ComponentName;
+
+          public interface PluginLifecycleManager<T extends Plugin> {
+              ComponentName getComponentName();
+
+              String getPackage();
+
+              T getPlugin();
+
+              default boolean isLoaded() {
+                  return getPlugin() != null;
+              }
+
+              void loadPlugin();
+
+              void unloadPlugin();
+          }
+          EOF
+
+          cat > src_plugins/com/android/systemui/plugins/PluginListener.java <<'EOF'
+          package com.android.systemui.plugins;
+
+          import android.content.Context;
+
+          public interface PluginListener<T extends Plugin> {
+              default void onPluginConnected(T plugin, Context pluginContext) { }
+
+              default void onPluginAttached(PluginLifecycleManager<T> manager) { }
+
+              default void onPluginDisconnected(T plugin) { }
+
+              default void onPluginDetached(PluginLifecycleManager<T> manager) { }
+
+              default void onPluginLoaded(
+                      T plugin, Context pluginContext, PluginLifecycleManager<T> manager) {
+                  onPluginConnected(plugin, pluginContext);
+              }
+
+              default void onPluginUnloaded(T plugin, PluginLifecycleManager<T> manager) {
+                  onPluginDisconnected(plugin);
+              }
+          }
+          EOF
+
+          cat > src_plugins/com/android/systemui/plugins/annotations/ProvidesInterface.java <<'EOF'
+          package com.android.systemui.plugins.annotations;
+
+          import java.lang.annotation.ElementType;
+          import java.lang.annotation.Retention;
+          import java.lang.annotation.RetentionPolicy;
+          import java.lang.annotation.Target;
+
+          @Retention(RetentionPolicy.RUNTIME)
+          @Target(ElementType.TYPE)
+          public @interface ProvidesInterface {
+              String action();
+              int version();
+          }
+          EOF
+
+          test -s src_plugins/com/android/systemui/plugins/Plugin.java
+          test -s src_plugins/com/android/systemui/plugins/PluginListener.java
+          test -s src_plugins/com/android/systemui/plugins/PluginLifecycleManager.java
+          test -s src_plugins/com/android/systemui/plugins/annotations/ProvidesInterface.java
+
           mkdir -p src/com/android/aconfig/annotations
           cp "$SOURCE/standalone/r8-annotations/com/android/aconfig/annotations/"*.java src/com/android/aconfig/annotations/
 
