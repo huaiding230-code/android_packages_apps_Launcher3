@@ -200,6 +200,12 @@ jobs:
                   app.append(copied)
                   seen_components.add(key)
 
+          # The public Android SDK has no platform feature-flag registry.
+          # Keep the LOCK_APPS permission request, but drop its platform-only gate.
+          for permission in out.findall("uses-permission"):
+              if permission.get(attr("name")) == "android.permission.LOCK_APPS":
+                  permission.attrib.pop(attr("featureFlag"), None)
+
           ET.indent(out, space="    ")
           Path("standalone/AndroidManifest.xml").write_text(
               '<?xml version="1.0" encoding="utf-8"?>\n'
