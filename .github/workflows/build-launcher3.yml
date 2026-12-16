@@ -175,6 +175,7 @@ jobs:
               "external/error_prone",
               "external/golang-protobuf",
               "external/pogreb",
+              "external/starlark-go",
               "external/google-java-format",
               "external/guava",
               "external/jakarta.inject",
