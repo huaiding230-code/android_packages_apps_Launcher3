@@ -132,7 +132,7 @@ jobs:
           index = tooling_matches[0]
           indent = lines[index][:len(lines[index]) - len(lines[index].lstrip())]
           lines[index] = indent + "debugImplementation libs.androidx.compose.ui.tooling"
-          text = "\\n".join(lines) + ("\\n" if text.endswith("\\n") else "")
+          text = "\n".join(lines) + ("\n" if text.endswith("\n") else "")
 
           # Shrink unused code and resources for the user-installable APK.
           old_release = '            minifyEnabled false\n            shrinkResources false\n            debuggable false'
