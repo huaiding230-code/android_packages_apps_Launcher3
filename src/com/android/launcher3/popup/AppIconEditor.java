@@ -307,7 +307,8 @@ public final class AppIconEditor {
     private static void clearState(AlertDialog dialog) {
         if (sDialog != dialog) return;
         sDialog = null;
-        sNameInput = null;        sComponent = null;
+        sNameInput = null;
+        sComponent = null;
         sUser = null;
     }
 }

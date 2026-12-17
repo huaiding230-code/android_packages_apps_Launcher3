@@ -144,7 +144,7 @@ public final class AppIconOverrides {
         if (!isPrivateIconFileName(fileName)) return null;
         File file = getPrivateIconFile(context, fileName);
         if (file == null || !file.isFile() || file.length() <= 0) return null;
-        return decodePrivateIconFile(file);
+        return decodePrivateIconFile(file, 128);
     }
 
     public static boolean setIconFromLibrary(Context context, ComponentName component,
@@ -385,13 +385,18 @@ public final class AppIconOverrides {
     }
 
     private static Bitmap decodePrivateIconFile(File file) {
+        return decodePrivateIconFile(file, MAX_ICON_DIMENSION);
+    }
+
+    private static Bitmap decodePrivateIconFile(File file, int maxDimension) {
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeFile(file.getAbsolutePath(), bounds);
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
 
         BitmapFactory.Options options = new BitmapFactory.Options();
-        options.inSampleSize = calculateSampleSize(bounds.outWidth, bounds.outHeight);
+        options.inSampleSize = calculateSampleSize(
+                bounds.outWidth, bounds.outHeight, maxDimension);
         options.inPreferredConfig = Bitmap.Config.ARGB_8888;
         return BitmapFactory.decodeFile(file.getAbsolutePath(), options);
     }
@@ -447,8 +452,12 @@ public final class AppIconOverrides {
     }
 
     private static int calculateSampleSize(int width, int height) {
+        return calculateSampleSize(width, height, MAX_ICON_DIMENSION);
+    }
+
+    private static int calculateSampleSize(int width, int height, int maxDimension) {
         int sampleSize = 1;
-        while (Math.max(width / sampleSize, height / sampleSize) > MAX_ICON_DIMENSION) {
+        while (Math.max(width / sampleSize, height / sampleSize) > maxDimension) {
             sampleSize *= 2;
         }
         return sampleSize;
