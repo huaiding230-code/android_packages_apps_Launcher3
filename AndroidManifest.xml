@@ -84,6 +84,20 @@
                 android:value="${packageName}.grid_control" />
         </activity>
 
+        <!--
+             Keep the standalone launcher visible to Wallpaper & style apps that query
+             ACTION_SET_WALLPAPER instead of querying the active HOME package by name.
+             Deliberately omit CATEGORY_DEFAULT so this alias cannot intercept wallpaper launches.
+        -->
+        <activity-alias
+            android:name="com.android.launcher3.WallpaperPickerVisibility"
+            android:targetActivity="com.android.launcher3.Launcher"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.SET_WALLPAPER" />
+            </intent-filter>
+        </activity-alias>
+
         <activity android:name="com.android.launcher3.widgetpicker.WidgetPickerActivity"
             android:theme="@style/WidgetPickerActivityTheme"
             android:excludeFromRecents="true"
