@@ -45,12 +45,11 @@ import android.content.ComponentName;
 /** Dialog and document-picker flow for editing one app's launcher label and icon. */
 public final class AppIconEditor {
 
-    private static final int REQUEST_PICK_ICON = 0x4A71;
+    private static final int REQUEST_IMPORT_LIBRARY_ICON = 0x4A72;
 
     private static ComponentName sComponent;
     private static UserHandle sUser;
     private static EditText sNameInput;
-    private static Button sChooseIconButton;
     private static AlertDialog sDialog;
     private static AlertDialog sIconPickerDialog;
     private static final int[] BUILTIN_ICON_RES = {
@@ -127,21 +126,13 @@ public final class AppIconEditor {
                 LinearLayout.LayoutParams.WRAP_CONTENT));
 
         Button builtInButton = new Button(launcher);
-        builtInButton.setText(R.string.edit_app_builtin_icons);
+        builtInButton.setText(R.string.edit_app_icon_library);
         LinearLayout.LayoutParams buttonParams = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         buttonParams.topMargin = padding / 2;
         content.addView(builtInButton, buttonParams);
-        builtInButton.setOnClickListener(v -> openBuiltInIconPicker(launcher));
-
-        sChooseIconButton = new Button(launcher);
-        sChooseIconButton.setText(R.string.edit_app_choose_icon);
-        LinearLayout.LayoutParams fileParams = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        fileParams.topMargin = padding / 4;
-        content.addView(sChooseIconButton, fileParams);
-        sChooseIconButton.setOnClickListener(v -> openIconPicker(launcher));
+        builtInButton.setOnClickListener(v -> openIconLibrary(launcher));
 
         AlertDialog dialog = new AlertDialog.Builder(launcher)
                 .setTitle(R.string.edit_app)
@@ -168,11 +159,21 @@ public final class AppIconEditor {
         dialog.show();
     }
 
-    private static void openBuiltInIconPicker(Launcher launcher) {
+    private static void openIconLibrary(Launcher launcher) {
         int spacing = dp(8, launcher);
+        LinearLayout content = new LinearLayout(launcher);
+        content.setOrientation(LinearLayout.VERTICAL);
+
+        Button importButton = new Button(launcher);
+        importButton.setText(R.string.edit_app_library_import);
+        importButton.setOnClickListener(v -> openLibraryImportPicker(launcher));
+        content.addView(importButton, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
         GridLayout grid = new GridLayout(launcher);
         grid.setColumnCount(4);
         grid.setPadding(spacing, spacing, spacing, spacing);
+
         for (int i = 0; i < BUILTIN_ICON_RES.length; i++) {
             final int iconRes = BUILTIN_ICON_RES[i];
             LinearLayout tile = new LinearLayout(launcher);
@@ -200,52 +201,95 @@ public final class AppIconEditor {
                 if (sComponent == null || sUser == null) return;
                 if (AppIconOverrides.setBuiltInIcon(launcher, sComponent, sUser, iconRes)) {
                     launcher.refreshAppIconOverrides(sComponent.getPackageName(), sUser);
-                        if (sIconPickerDialog != null) sIconPickerDialog.dismiss();
+                    if (sIconPickerDialog != null) sIconPickerDialog.dismiss();
                     if (sDialog != null) sDialog.dismiss();
                 }
             });
         }
+
+        int customIndex = 1;
+        for (String fileName : AppIconOverrides.getLibraryIconFiles(launcher)) {
+            Bitmap bitmap = AppIconOverrides.getLibraryIconBitmap(launcher, fileName);
+            if (bitmap == null) continue;
+            final String selectedFile = fileName;
+            LinearLayout tile = new LinearLayout(launcher);
+            tile.setOrientation(LinearLayout.VERTICAL);
+            tile.setGravity(Gravity.CENTER);
+            tile.setPadding(spacing / 2, spacing, spacing / 2, spacing);
+            ImageView image = new ImageView(launcher);
+            image.setImageBitmap(bitmap);
+            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            tile.addView(image, new LinearLayout.LayoutParams(dp(52, launcher), dp(52, launcher)));
+            TextView label = new TextView(launcher);
+            label.setText(launcher.getString(R.string.edit_app_library_custom_item, customIndex++));
+            label.setTextSize(11);
+            label.setGravity(Gravity.CENTER);
+            label.setMaxLines(1);
+            tile.addView(label, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            int position = grid.getChildCount();
+            GridLayout.LayoutParams params = new GridLayout.LayoutParams(
+                    GridLayout.spec(position / 4), GridLayout.spec(position % 4, 1f));
+            params.width = 0;
+            params.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+            params.setMargins(spacing / 3, spacing / 3, spacing / 3, spacing / 3);
+            grid.addView(tile, params);
+            tile.setOnClickListener(v -> {
+                if (sComponent == null || sUser == null) return;
+                if (AppIconOverrides.setIconFromLibrary(
+                        launcher, sComponent, sUser, selectedFile)) {
+                    launcher.refreshAppIconOverrides(sComponent.getPackageName(), sUser);
+                    if (sIconPickerDialog != null) sIconPickerDialog.dismiss();
+                    if (sDialog != null) sDialog.dismiss();
+                } else {
+                    Toast.makeText(launcher, R.string.edit_app_library_import_failed,
+                            Toast.LENGTH_LONG).show();
+                }
+            });
+        }
+
         ScrollView scroll = new ScrollView(launcher);
         scroll.addView(grid, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        content.addView(scroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         sIconPickerDialog = new AlertDialog.Builder(launcher)
-                .setTitle(R.string.edit_app_builtin_icons).setView(scroll)
+                .setTitle(R.string.edit_app_icon_library)
+                .setView(content)
                 .setNegativeButton(android.R.string.cancel, null).create();
         sIconPickerDialog.setOnDismissListener(ignored -> sIconPickerDialog = null);
         sIconPickerDialog.show();
+    }
+
+    private static void openLibraryImportPicker(Launcher launcher) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("image/*");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try {
+            launcher.startActivityForResult(intent, REQUEST_IMPORT_LIBRARY_ICON);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(launcher, R.string.edit_app_library_import_failed,
+                    Toast.LENGTH_LONG).show();
+        }
     }
 
     private static int dp(int value, Launcher launcher) {
         return (int) (value * launcher.getResources().getDisplayMetrics().density + 0.5f);
     }
 
-    private static void openIconPicker(Launcher launcher) {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("image/*");
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
-        try {
-            launcher.startActivityForResult(intent, REQUEST_PICK_ICON);
-        } catch (ActivityNotFoundException e) {
-            Toast.makeText(launcher, R.string.edit_app_icon_permission_error,
-                    Toast.LENGTH_LONG).show();
-        }
-    }
 
     public static boolean onActivityResult(Launcher launcher, int requestCode, int resultCode,
             @Nullable Intent data) {
-        if (requestCode != REQUEST_PICK_ICON) return false;
-        if (resultCode == Launcher.RESULT_OK && data != null && data.getData() != null
-                && sComponent != null && sUser != null) {
-            Uri uri = data.getData();
-            if (AppIconOverrides.setIconUri(
-                    launcher, sComponent, sUser, uri)) {
-                if (sChooseIconButton != null) {
-                    sChooseIconButton.setText(R.string.edit_app_choose_icon);
-                }
-                launcher.refreshAppIconOverrides(sComponent.getPackageName(), sUser);
+        if (requestCode != REQUEST_IMPORT_LIBRARY_ICON) return false;
+        if (resultCode == Launcher.RESULT_OK && data != null && data.getData() != null) {
+            if (AppIconOverrides.addIconToLibrary(launcher, data.getData())) {
+                if (sIconPickerDialog != null) sIconPickerDialog.dismiss();
+                Toast.makeText(launcher, R.string.edit_app_library_imported,
+                        Toast.LENGTH_SHORT).show();
+                openIconLibrary(launcher);
             } else {
-                Toast.makeText(launcher, R.string.edit_app_icon_permission_error,
+                Toast.makeText(launcher, R.string.edit_app_library_import_failed,
                         Toast.LENGTH_LONG).show();
             }
         }
@@ -262,9 +306,7 @@ public final class AppIconEditor {
     private static void clearState(AlertDialog dialog) {
         if (sDialog != dialog) return;
         sDialog = null;
-        sNameInput = null;
-        sChooseIconButton = null;
-        sComponent = null;
+        sNameInput = null;        sComponent = null;
         sUser = null;
     }
 }

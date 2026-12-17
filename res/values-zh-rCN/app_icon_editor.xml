@@ -3,9 +3,14 @@
     <string name="edit_app">编辑应用</string>
     <string name="edit_app_name_hint">应用名称</string>
     <string name="edit_app_choose_icon">选择图标</string>
+    <string name="edit_app_icon_library">图标库</string>
+    <string name="edit_app_library_import">上传图片到图标库</string>
+    <string name="edit_app_library_custom_item">自定义 %1$d</string>
+    <string name="edit_app_library_imported">图片已添加到图标库</string>
+    <string name="edit_app_library_import_failed">无法导入图片，请重新选择。</string>
     <string name="edit_app_reset">恢复默认</string>
-    <string name="edit_app_icon_permission_error">无法保留此图片的访问权限，请重新选择图片。</string>
-    <string name="edit_app_builtin_icons">选择内置图标</string>
+    <string name="edit_app_icon_permission_error">无法导入此图片，请重新选择。</string>
+    <string name="edit_app_builtin_icons">内置图标</string>
     <string name="builtin_icon_camera">相机</string>
     <string name="builtin_icon_phone">电话</string>
     <string name="builtin_icon_messages">短信</string>

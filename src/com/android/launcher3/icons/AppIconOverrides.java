@@ -39,7 +39,12 @@ import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -55,6 +60,7 @@ public final class AppIconOverrides {
     private static final String PREFS_NAME = "app_icon_overrides";
     private static final String LABEL_PREFIX = "label:";
     private static final String ICON_PREFIX = "icon:";
+    private static final String LIBRARY_ICONS_KEY = "icon_library_files";
     private static final String LOCAL_ICON_SCHEME = "launcher-icon";
     private static final int MAX_ICON_DIMENSION = 512;
     private static final long MAX_ICON_FILE_BYTES = 20L * 1024L * 1024L;
@@ -106,6 +112,64 @@ public final class AppIconOverrides {
             Uri uri) {
         if (uri == null) return false;
         return storeIconUri(context, component, user, uri);
+    }
+
+    public static boolean addIconToLibrary(Context context, Uri sourceUri) {
+        if (sourceUri == null) return false;
+        String fileName = persistIconUri(context, sourceUri);
+        if (fileName == null) return false;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        Set<String> files = new HashSet<>(
+                prefs.getStringSet(LIBRARY_ICONS_KEY, Collections.emptySet()));
+        files.add(fileName);
+        if (!prefs.edit().putStringSet(LIBRARY_ICONS_KEY, files).commit()) {
+            File file = getPrivateIconFile(context, fileName);
+            if (file != null) file.delete();
+            Log.e(TAG, "Failed to add image to private icon library");
+            return false;
+        }
+        Log.i(TAG, "Added image to private icon library: " + fileName);
+        return true;
+    }
+
+    public static List<String> getLibraryIconFiles(Context context) {
+        Set<String> files = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getStringSet(LIBRARY_ICONS_KEY, Collections.emptySet());
+        List<String> result = new ArrayList<>(files);
+        Collections.sort(result);
+        return result;
+    }
+
+    public static Bitmap getLibraryIconBitmap(Context context, String fileName) {
+        if (!isPrivateIconFileName(fileName)) return null;
+        File file = getPrivateIconFile(context, fileName);
+        if (file == null || !file.isFile() || file.length() <= 0) return null;
+        return decodePrivateIconFile(file);
+    }
+
+    public static boolean setIconFromLibrary(Context context, ComponentName component,
+            UserHandle user, String fileName) {
+        if (!isPrivateIconFileName(fileName)) return false;
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        Set<String> library = prefs.getStringSet(LIBRARY_ICONS_KEY, Collections.emptySet());
+        File file = getPrivateIconFile(context, fileName);
+        if (!library.contains(fileName) || file == null || !file.isFile() || file.length() <= 0) {
+            Log.w(TAG, "Requested icon is not available in the private library: " + fileName);
+            return false;
+        }
+        String oldFile = prefs.getString(iconKey(component, user), null);
+        if (!prefs.edit().putString(iconKey(component, user), fileName).commit()) {
+            Log.e(TAG, "Failed to apply icon from private library");
+            return false;
+        }
+        if (oldFile != null && !oldFile.equals(fileName)) {
+            ICON_CACHE.remove(componentKey(component, user) + ":" + oldFile);
+            deleteStoredIcon(context, oldFile);
+        }
+        ICON_CACHE.remove(componentKey(component, user) + ":" + fileName);
+        Log.i(TAG, "Applied library icon: package=" + component.getPackageName()
+                + ", component=" + component.flattenToString() + ", file=" + fileName);
+        return true;
     }
 
     public static boolean setBuiltInIcon(Context context, ComponentName component, UserHandle user,
@@ -492,6 +556,10 @@ public final class AppIconOverrides {
     private static void deleteStoredIcon(Context context, String uriString) {
         try {
             if (isPrivateIconFileName(uriString)) {
+                Set<String> library = context.getSharedPreferences(
+                        PREFS_NAME, Context.MODE_PRIVATE)
+                        .getStringSet(LIBRARY_ICONS_KEY, Collections.emptySet());
+                if (library.contains(uriString)) return;
                 File file = getPrivateIconFile(context, uriString);
                 if (file != null) file.delete();
                 return;
