@@ -625,11 +625,15 @@ public class Launcher extends StatefulActivity<LauncherState>
 
     @Override
     public void onIdpChanged(boolean modelPropertiesChanged) {
-        onHandleConfigurationChanged();
+        onHandleConfigurationChanged(modelPropertiesChanged);
     }
 
     @Override
     protected void onHandleConfigurationChanged() {
+        onHandleConfigurationChanged(true);
+    }
+
+    private void onHandleConfigurationChanged(boolean modelPropertiesChanged) {
         Trace.beginSection("Launcher#onHandleconfigurationChanged");
         try {
             if (!initDeviceProfile(mDeviceProfile.inv)) {
@@ -642,10 +646,12 @@ public class Launcher extends StatefulActivity<LauncherState>
             // Calling onSaveInstanceState ensures that static cache used by listWidgets is
             // initialized properly.
             onSaveInstanceState(new Bundle());
-            if (useModelRepositoryBinding()) {
-                modelCallbacks.rebindOnConfigChange();
-            } else {
-                mModel.rebindCallbacks("rebinding-due-to-config-change");
+            if (modelPropertiesChanged) {
+                if (useModelRepositoryBinding()) {
+                    modelCallbacks.rebindOnConfigChange();
+                } else {
+                    mModel.rebindCallbacks("rebinding-due-to-config-change");
+                }
             }
             updateDisallowBack();
         } finally {
