@@ -1463,23 +1463,16 @@ public class Launcher extends StatefulActivity<LauncherState>
                 AbstractFloatingView.closeAllOpenViewsExcept(this, isStarted(), excludedViews);
 
 
-                // A standalone launcher is driven by the system launcher's fallback
-                // home gesture. That handler already animates the task transition; running
-                // another workspace state animation here makes desktop icons jump on return.
-                boolean animateHomeTransition = mStateManager.shouldAnimateStateChange();
-                if (!"com.android.launcher3".equals(getPackageName()) && !alreadyOnHome) {
-                    animateHomeTransition = false;
-                }
-
                 if (!isInState(NORMAL)) {
                     // Only change state, if not already the same. This prevents cancelling any
                     // animations running as part of resume
-                    mStateManager.goToState(NORMAL, animateHomeTransition);
+                    mStateManager.goToState(NORMAL, mStateManager.shouldAnimateStateChange());
                 }
 
                 // Reset the apps view
                 if (!alreadyOnHome) {
-                    mAppsView.reset(animateHomeTransition, false /* clearScrim */);
+                    mAppsView.reset(mStateManager.shouldAnimateStateChange() /* animate */,
+                            false /* clearScrim */);
                 }
 
                 if (shouldMoveToDefaultScreen && !mWorkspace.isHandlingTouch()) {
