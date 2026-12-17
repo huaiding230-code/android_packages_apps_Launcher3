@@ -87,6 +87,6 @@
 
     <style name="HomeSettings.ExpandedToolbarTitle" parent="HomeSettings.CollapsedToolbarTitle">
         <item name="android:fontFamily">variable-display-small</item>
-        <item name="android:textSize">36sp</item>
+        <item name="android:textSize">20sp</item>
     </style>
 </resources>
