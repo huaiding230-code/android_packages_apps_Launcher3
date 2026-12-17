@@ -396,11 +396,32 @@ public class ItemClickHandler {
                         Process.myUserHandle());
             } else if (itemInfoWithIcon.itemType
                     == LauncherSettings.Favorites.ITEM_TYPE_PRIVATE_SPACE_INSTALL_APP_BUTTON) {
-                intent = ApiWrapper.INSTANCE.get(launcher).getAppMarketActivityIntent(
-                        BuildConfig.APPLICATION_ID,
-                        launcher.getAppsView().getPrivateProfileManager().getProfileUser());
-                launcher.getStatsLogManager().logger().log(
-                        LAUNCHER_PRIVATE_SPACE_INSTALL_APP_BUTTON_TAP);
+                // Launch the app market inside Private Space through the platform IntentSender.
+                // A regular market:// intent would be resolved in the main user instead.
+                try {
+                    android.os.UserHandle privateUser = launcher.getAppsView()
+                            .getPrivateProfileManager().getProfileUser();
+                    android.content.pm.LauncherApps launcherApps =
+                            launcher.getSystemService(android.content.pm.LauncherApps.class);
+                    android.content.IntentSender marketIntentSender = privateUser == null
+                            || launcherApps == null ? null
+                            : launcherApps.getAppMarketActivityIntent(
+                                    BuildConfig.APPLICATION_ID, privateUser);
+                    if (marketIntentSender == null) {
+                        Toast.makeText(launcher, R.string.activity_not_available,
+                                Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    launcher.startIntentSender(marketIntentSender, null, 0, 0, 0);
+                    launcher.getStatsLogManager().logger().log(
+                            LAUNCHER_PRIVATE_SPACE_INSTALL_APP_BUTTON_TAP);
+                    return;
+                } catch (Exception e) {
+                    Log.e(TAG, "Unable to open app market in Private Space", e);
+                    Toast.makeText(launcher, R.string.activity_not_available,
+                            Toast.LENGTH_SHORT).show();
+                    return;
+                }
             }
         }
         if (intent == null) {
