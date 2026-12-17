@@ -123,6 +123,10 @@ public class DiscoveryBounce extends AbstractFloatingView {
     }
 
     private static void showForHomeIfNeeded(Launcher launcher, boolean withDelay) {
+        // The standalone launcher does not need the repeated home-screen discovery animation.
+        if (!"com.android.launcher3".equals(launcher.getPackageName())) {
+            return;
+        }
         if (!launcher.isInState(NORMAL)
                 || HOME_BOUNCE_SEEN.get(launcher)
                 || AbstractFloatingView.getTopOpenView(launcher) != null

@@ -208,6 +208,7 @@ import com.android.launcher3.testing.TestLogging;
 import com.android.launcher3.testing.shared.TestProtocol;
 import com.android.launcher3.touch.AllAppsItemCustomActionsListener;
 import com.android.launcher3.touch.AllAppsSwipeController;
+import com.android.launcher3.touch.NotificationShadeTouchController;
 import com.android.launcher3.touch.CustomActionsListener;
 import com.android.launcher3.touch.ItemClickHandler;
 import com.android.launcher3.touch.ItemLongClickListener;
@@ -2472,7 +2473,8 @@ public class Launcher extends StatefulActivity<LauncherState>
     }
 
     public TouchController[] createTouchControllers() {
-        return new TouchController[] {getDragController(), new AllAppsSwipeController(this)};
+        return new TouchController[] {getDragController(), new AllAppsSwipeController(this),
+                new NotificationShadeTouchController(this)};
     }
 
     public void onDragLayerHierarchyChanged() {
