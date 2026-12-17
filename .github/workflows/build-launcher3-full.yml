@@ -281,10 +281,10 @@ jobs:
           if text.count(old) != 1:
               raise SystemExit("Could not locate the standalone applicationId setting")
           text = text.replace(old, new)
-          old_min_sdk = "        minSdk 31\\n"
+          old_min_sdk = "        minSdk 31\n"
           if text.count(old_min_sdk) != 1:
               raise SystemExit("Could not locate the minimum SDK setting")
-          text = text.replace(old_min_sdk, "        minSdk 37\\n")
+          text = text.replace(old_min_sdk, "        minSdk 37\n")
           if text.count("        targetSdk 37") != 1:
               raise SystemExit("Standalone target SDK is not Android 17")
           old_manifest = "manifest.srcFile 'AndroidManifest.xml'"
