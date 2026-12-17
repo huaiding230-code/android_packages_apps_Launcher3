@@ -137,6 +137,46 @@ jobs:
           model.write_text("\n".join(lines) + "\n")
 
           shutil.rmtree("modules/widgetpicker", ignore_errors=True)
+
+          # SettingsLib widgets are not bundled into the standalone APK.
+          # Use the existing AndroidX preference fragment and keep the app theme.
+          settings = Path("src/com/android/launcher3/settings/SettingsActivity.java")
+          text = settings.read_text()
+
+          def replace_once(source, old, new, label):
+              count = source.count(old)
+              if count != 1:
+                  raise SystemExit(f"SettingsActivity {label}: expected one match, got {count}")
+              return source.replace(old, new, 1)
+
+          for import_line, label in (
+              ("import android.content.res.Resources;\\n", "Resources import"),
+              ("import com.android.settingslib.widget.SettingsBasePreferenceFragment;\\n", "SettingsLib fragment import"),
+              ("import com.android.settingslib.widget.SettingsThemeHelper;\\n", "SettingsLib theme import"),
+          ):
+              text = replace_once(text, import_line, "", label)
+
+          settings_theme_method = "\\n".join([
+              "    @Override",
+              "    public Resources.Theme getTheme() {",
+              "        Resources.Theme theme = super.getTheme();",
+              "        if (SettingsThemeHelper.isExpressiveTheme(this)) {",
+              "            theme.applyStyle(",
+              "                    com.android.settingslib.widget.theme.R.style.Theme_SubSettingsBase_Expressive,",
+              "                    true);",
+              "        }",
+              "        return theme;",
+              "    }",
+              "",
+          ])
+          text = replace_once(text, settings_theme_method, "", "expressive SettingsLib theme method")
+          text = replace_once(
+              text,
+              "public static class LauncherSettingsFragment extends SettingsBasePreferenceFragment",
+              "public static class LauncherSettingsFragment extends PreferenceFragmentCompat",
+              "fragment base class",
+          )
+          settings.write_text(text)
           PY
 
           # SystemUI plugin APIs are compileOnly in the Android framework base.
