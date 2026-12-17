@@ -14,15 +14,14 @@
  * limitations under the License.
  */
 
-package com.android.launcher3;
+package com.android.launcher3
 
-import android.graphics.Rect;
+import android.graphics.Rect
 
 /**
- * Allows the implementing {@link View} to not draw underneath system bars.
+ * Allows the implementing [View] to not draw underneath system bars.
  * e.g., notification bar on top and home key area on the bottom.
  */
-public interface Insettable {
-
-    void setInsets(Rect insets);
+interface Insettable {
+    fun setInsets(insets: Rect)
 }

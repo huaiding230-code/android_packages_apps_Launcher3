@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2020 The Android Open Source Project
+ * Copyright (C) 2023 The Android Open Source Project
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -14,21 +14,17 @@
  * limitations under the License.
  */
 
-package com.android.launcher3;
+package com.android.launcher3.util
 
-import com.android.launcher3.util.MultiTranslateDelegate;
+import android.os.Build
+import android.window.OnBackAnimationCallback
+import androidx.annotation.RequiresApi
 
-public interface Reorderable {
-
-    /**
-     * Returns the delegate to control translation
-     */
-    MultiTranslateDelegate getTranslateDelegate();
-
-    /**
-     * Set the scale related to reorder hint and "bounce" animations
-     */
-    void setReorderBounceScale(float scale);
-
-    float getReorderBounceScale();
+/**
+ * Extension of [OnBackAnimationCallback] that allows a check to determine
+ * if this callback supports handling back or not.
+ */
+@RequiresApi(Build.VERSION_CODES.UPSIDE_DOWN_CAKE)
+interface BackPressHandler : OnBackAnimationCallback {
+    fun canHandleBack(): Boolean
 }
