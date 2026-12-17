@@ -19,6 +19,7 @@ package com.android.launcher3.popup;
 import android.app.AlertDialog;
 import android.content.ActivityNotFoundException;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.net.Uri;
 import android.os.UserHandle;
 import android.view.Gravity;
