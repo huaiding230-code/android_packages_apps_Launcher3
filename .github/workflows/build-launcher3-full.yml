@@ -150,13 +150,13 @@ jobs:
               return source.replace(old, new, 1)
 
           for import_line, label in (
-              ("import android.content.res.Resources;\\n", "Resources import"),
-              ("import com.android.settingslib.widget.SettingsBasePreferenceFragment;\\n", "SettingsLib fragment import"),
-              ("import com.android.settingslib.widget.SettingsThemeHelper;\\n", "SettingsLib theme import"),
+              ("import android.content.res.Resources;\n", "Resources import"),
+              ("import com.android.settingslib.widget.SettingsBasePreferenceFragment;\n", "SettingsLib fragment import"),
+              ("import com.android.settingslib.widget.SettingsThemeHelper;\n", "SettingsLib theme import"),
           ):
               text = replace_once(text, import_line, "", label)
 
-          settings_theme_method = "\\n".join([
+          settings_theme_method = "\n".join([
               "    @Override",
               "    public Resources.Theme getTheme() {",
               "        Resources.Theme theme = super.getTheme();",
