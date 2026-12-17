@@ -27,6 +27,8 @@ import static com.android.launcher3.InvariantDeviceProfile.TYPE_TABLET;
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 
 import android.app.Activity;
+import android.app.admin.DevicePolicyManager;
+import android.content.ComponentName;
 import android.content.Intent;
 import android.content.pm.ActivityInfo;
 import android.content.pm.LauncherApps;
@@ -55,10 +57,12 @@ import androidx.preference.PreferenceFragmentCompat.OnPreferenceStartScreenCallb
 import androidx.preference.PreferenceGroup;
 import androidx.preference.PreferenceGroup.PreferencePositionCallback;
 import androidx.preference.PreferenceScreen;
+import androidx.preference.TwoStatePreference;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.android.launcher3.BuildConfig;
 import com.android.launcher3.InvariantDeviceProfile;
+import com.android.launcher3.LauncherDeviceAdminReceiver;
 import com.android.launcher3.LauncherFiles;
 import com.android.launcher3.R;
 import com.android.launcher3.display.DisplayController;
@@ -84,6 +88,9 @@ public class SettingsActivity extends FragmentActivity
     private static final String NOTIFICATION_DOTS_PREFERENCE_KEY = "pref_icon_badging";
 
     private static final String SHOW_HOTSEAT_QSB_KEY = "pref_show_hotseat_qsb";
+
+    private static final String KEY_SLEEP_GESTURE = "pref_sleep_gesture";
+    private static final int REQUEST_ENABLE_SLEEP_GESTURE_ADMIN = 1241;
 
     public static final String EXTRA_FRAGMENT_ARGS = ":settings:fragment_args";
 
@@ -366,6 +373,31 @@ public class SettingsActivity extends FragmentActivity
                             }
                     );
                     return !info.isLargeScreen(info.realBounds);
+                case KEY_SLEEP_GESTURE:
+                    preference.setOnPreferenceChangeListener((pref, newValue) -> {
+                        DevicePolicyManager devicePolicyManager =
+                                requireContext().getSystemService(DevicePolicyManager.class);
+                        ComponentName admin = new ComponentName(
+                                requireContext(), LauncherDeviceAdminReceiver.class);
+                        if (!(boolean) newValue) {
+                            if (devicePolicyManager != null
+                                    && devicePolicyManager.isAdminActive(admin)) {
+                                devicePolicyManager.removeActiveAdmin(admin);
+                            }
+                            return true;
+                        }
+                        if (devicePolicyManager != null
+                                && devicePolicyManager.isAdminActive(admin)) {
+                            return true;
+                        }
+                        Intent intent = new Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN);
+                        intent.putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, admin);
+                        intent.putExtra(DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                                getString(R.string.pref_sleep_gesture_admin_explanation));
+                        startActivityForResult(intent, REQUEST_ENABLE_SLEEP_GESTURE_ADMIN);
+                        return false;
+                    });
+                    return true;
                 case KEY_MINUS_ONE:
                     return launcherApps != null &&
                             launcherApps.isPackageEnabled(SEARCH_PACKAGE, myUserHandle());
@@ -387,6 +419,24 @@ public class SettingsActivity extends FragmentActivity
                             launcherApps.isPackageEnabled(SEARCH_PACKAGE, myUserHandle());
             }
             return true;
+        }
+
+        @Override
+        public void onActivityResult(int requestCode, int resultCode, @Nullable Intent data) {
+            super.onActivityResult(requestCode, resultCode, data);
+            if (requestCode != REQUEST_ENABLE_SLEEP_GESTURE_ADMIN || getContext() == null) {
+                return;
+            }
+            DevicePolicyManager devicePolicyManager =
+                    requireContext().getSystemService(DevicePolicyManager.class);
+            ComponentName admin = new ComponentName(
+                    requireContext(), LauncherDeviceAdminReceiver.class);
+            if (devicePolicyManager != null && devicePolicyManager.isAdminActive(admin)) {
+                TwoStatePreference sleepPreference = findPreference(KEY_SLEEP_GESTURE);
+                if (sleepPreference != null) {
+                    sleepPreference.setChecked(true);
+                }
+            }
         }
 
         @Override

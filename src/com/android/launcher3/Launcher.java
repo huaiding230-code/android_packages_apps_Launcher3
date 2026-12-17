@@ -106,10 +106,12 @@ import android.animation.Animator;
 import android.animation.AnimatorSet;
 import android.animation.ValueAnimator;
 import android.annotation.TargetApi;
+import android.app.admin.DevicePolicyManager;
 import android.appwidget.AppWidgetHostView;
 import android.appwidget.AppWidgetManager;
 import android.content.ActivityNotFoundException;
 import android.content.ComponentCallbacks2;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentSender;
@@ -2522,9 +2524,18 @@ public class Launcher extends StatefulActivity<LauncherState>
         // Overridden
     }
 
-    /** To be overridden by subclasses */
+    /** Locks the device when the user double-taps an empty area of the home screen. */
     public void onSleepEvent(MotionEvent ev) {
-        // Overridden
+        DevicePolicyManager devicePolicyManager =
+                getSystemService(DevicePolicyManager.class);
+        ComponentName admin = new ComponentName(this, LauncherDeviceAdminReceiver.class);
+        if (devicePolicyManager != null && devicePolicyManager.isAdminActive(admin)) {
+            try {
+                devicePolicyManager.lockNow();
+            } catch (SecurityException e) {
+                Log.w(TAG, "Unable to lock device from home-screen gesture", e);
+            }
+        }
     }
 
     public void closeOpenViews() {

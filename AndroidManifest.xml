@@ -122,5 +122,19 @@
             </intent-filter>
         </service>
 
+        <receiver
+            android:name="com.android.launcher3.LauncherDeviceAdminReceiver"
+            android:label="@string/pref_sleep_gesture_title"
+            android:description="@string/pref_sleep_gesture_admin_description"
+            android:permission="android.permission.BIND_DEVICE_ADMIN"
+            android:exported="true">
+            <meta-data
+                android:name="android.app.device_admin"
+                android:resource="@xml/launcher_device_admin" />
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
+            </intent-filter>
+        </receiver>
+
     </application>
 </manifest>

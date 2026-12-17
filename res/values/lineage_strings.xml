@@ -67,6 +67,8 @@
     <!-- Sleep gesture -->
     <string name="pref_sleep_gesture_title">Double tap to sleep</string>
     <string name="pref_sleep_gesture_summary">Double tap empty space on home screen to turn off the screen</string>
+    <string name="pref_sleep_gesture_admin_description">Allows the launcher to lock the screen when you double-tap an empty area of the home screen.</string>
+    <string name="pref_sleep_gesture_admin_explanation">This permission is used only for the double-tap-to-sleep gesture. It does not start a background service.</string>
 
     <!-- Trust apps -->
     <string name="trust_apps_manager_name">Hidden &amp; Protected apps</string>
