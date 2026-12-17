@@ -712,7 +712,7 @@ public class InvariantDeviceProfile {
 
         if (deviceType != TYPE_MULTI_DISPLAY
                 && displayInfo.getSmallestScreenWidthDp() > 0) {
-            minWidth = displayInfo.smallestScreenWidthDp;
+            minWidth = displayInfo.getSmallestScreenWidthDp();
         }
 
         float width = minWidth;
