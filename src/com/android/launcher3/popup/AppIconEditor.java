@@ -53,6 +53,8 @@ public final class AppIconEditor {
     private static EditText sNameInput;
     private static AlertDialog sDialog;
     private static AlertDialog sIconPickerDialog;
+    private static String sPendingLibraryIconFile;
+    private static int sPendingBuiltInIconRes;
     private static final int[] BUILTIN_ICON_RES = {
             R.drawable.builtin_icon_camera,
             R.drawable.builtin_icon_phone,
@@ -111,6 +113,8 @@ public final class AppIconEditor {
         dismissExistingDialog();
         sComponent = component;
         sUser = item.user;
+        sPendingLibraryIconFile = null;
+        sPendingBuiltInIconRes = 0;
 
         LinearLayout content = new LinearLayout(launcher);
         content.setOrientation(LinearLayout.VERTICAL);
@@ -145,12 +149,19 @@ public final class AppIconEditor {
         sDialog = dialog;
         dialog.setOnShowListener(ignored -> {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                if (!applyPendingIcon(launcher)) {
+                    Toast.makeText(launcher, R.string.edit_app_library_import_failed,
+                            Toast.LENGTH_LONG).show();
+                    return;
+                }
                 AppIconOverrides.setLabel(launcher, sComponent, sUser,
                         sNameInput.getText().toString());
                 launcher.refreshAppIconOverrides(sComponent.getPackageName(), sUser);
                 dialog.dismiss();
             });
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                sPendingLibraryIconFile = null;
+                sPendingBuiltInIconRes = 0;
                 AppIconOverrides.reset(launcher, sComponent, sUser);
                 launcher.refreshAppIconOverrides(sComponent.getPackageName(), sUser);
                 dialog.dismiss();
@@ -158,6 +169,19 @@ public final class AppIconEditor {
         });
         dialog.setOnDismissListener(ignored -> clearState(dialog));
         dialog.show();
+    }
+
+    private static boolean applyPendingIcon(Launcher launcher) {
+        if (sComponent == null || sUser == null) return false;
+        if (sPendingBuiltInIconRes != 0) {
+            return AppIconOverrides.setBuiltInIcon(
+                    launcher, sComponent, sUser, sPendingBuiltInIconRes);
+        }
+        if (sPendingLibraryIconFile != null) {
+            return AppIconOverrides.setIconFromLibrary(
+                    launcher, sComponent, sUser, sPendingLibraryIconFile);
+        }
+        return true;
     }
 
     private static void openIconLibrary(Launcher launcher) {
@@ -172,42 +196,10 @@ public final class AppIconEditor {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         GridLayout grid = new GridLayout(launcher);
-        grid.setColumnCount(4);
+        grid.setColumnCount(5);
         grid.setPadding(spacing, spacing, spacing, spacing);
 
-        for (int i = 0; i < BUILTIN_ICON_RES.length; i++) {
-            final int iconRes = BUILTIN_ICON_RES[i];
-            LinearLayout tile = new LinearLayout(launcher);
-            tile.setOrientation(LinearLayout.VERTICAL);
-            tile.setGravity(Gravity.CENTER);
-            tile.setPadding(spacing / 2, spacing, spacing / 2, spacing);
-            ImageView image = new ImageView(launcher);
-            image.setImageResource(iconRes);
-            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            tile.addView(image, new LinearLayout.LayoutParams(dp(52, launcher), dp(52, launcher)));
-            TextView label = new TextView(launcher);
-            label.setText(BUILTIN_ICON_LABELS[i]);
-            label.setTextSize(11);
-            label.setGravity(Gravity.CENTER);
-            label.setMaxLines(1);
-            tile.addView(label, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            GridLayout.LayoutParams params = new GridLayout.LayoutParams(
-                    GridLayout.spec(i / 4), GridLayout.spec(i % 4, 1f));
-            params.width = 0;
-            params.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-            params.setMargins(spacing / 3, spacing / 3, spacing / 3, spacing / 3);
-            grid.addView(tile, params);
-            tile.setOnClickListener(v -> {
-                if (sComponent == null || sUser == null) return;
-                if (AppIconOverrides.setBuiltInIcon(launcher, sComponent, sUser, iconRes)) {
-                    launcher.refreshAppIconOverrides(sComponent.getPackageName(), sUser);
-                    if (sIconPickerDialog != null) sIconPickerDialog.dismiss();
-                    if (sDialog != null) sDialog.dismiss();
-                }
-            });
-        }
-
+        // Show the newest imported images first, before the built-in icon set.
         int customIndex = 1;
         for (String fileName : AppIconOverrides.getLibraryIconFiles(launcher)) {
             Bitmap bitmap = AppIconOverrides.getLibraryIconBitmap(launcher, fileName);
@@ -216,50 +208,86 @@ public final class AppIconEditor {
             LinearLayout tile = new LinearLayout(launcher);
             tile.setOrientation(LinearLayout.VERTICAL);
             tile.setGravity(Gravity.CENTER);
-            tile.setPadding(spacing / 2, spacing, spacing / 2, spacing);
+            tile.setPadding(spacing / 3, spacing, spacing / 3, spacing);
             ImageView image = new ImageView(launcher);
             image.setImageBitmap(bitmap);
             image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            tile.addView(image, new LinearLayout.LayoutParams(dp(52, launcher), dp(52, launcher)));
+            tile.addView(image, new LinearLayout.LayoutParams(dp(56, launcher), dp(56, launcher)));
             TextView label = new TextView(launcher);
             label.setText(launcher.getString(R.string.edit_app_library_custom_item, customIndex++));
-            label.setTextSize(11);
+            label.setTextSize(10);
             label.setGravity(Gravity.CENTER);
             label.setMaxLines(1);
             tile.addView(label, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             int position = grid.getChildCount();
             GridLayout.LayoutParams params = new GridLayout.LayoutParams(
-                    GridLayout.spec(position / 4), GridLayout.spec(position % 4, 1f));
+                    GridLayout.spec(position / 5), GridLayout.spec(position % 5, 1f));
             params.width = 0;
             params.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-            params.setMargins(spacing / 3, spacing / 3, spacing / 3, spacing / 3);
+            params.setMargins(spacing / 4, spacing / 4, spacing / 4, spacing / 4);
             grid.addView(tile, params);
             tile.setOnClickListener(v -> {
                 if (sComponent == null || sUser == null) return;
-                if (AppIconOverrides.setIconFromLibrary(
-                        launcher, sComponent, sUser, selectedFile)) {
-                    launcher.refreshAppIconOverrides(sComponent.getPackageName(), sUser);
-                    if (sIconPickerDialog != null) sIconPickerDialog.dismiss();
-                    if (sDialog != null) sDialog.dismiss();
-                } else {
-                    Toast.makeText(launcher, R.string.edit_app_library_import_failed,
-                            Toast.LENGTH_LONG).show();
-                }
+                sPendingLibraryIconFile = selectedFile;
+                sPendingBuiltInIconRes = 0;
+                if (sIconPickerDialog != null) sIconPickerDialog.dismiss();
+            });
+        }
+
+        for (int i = 0; i < BUILTIN_ICON_RES.length; i++) {
+            final int iconRes = BUILTIN_ICON_RES[i];
+            LinearLayout tile = new LinearLayout(launcher);
+            tile.setOrientation(LinearLayout.VERTICAL);
+            tile.setGravity(Gravity.CENTER);
+            tile.setPadding(spacing / 3, spacing, spacing / 3, spacing);
+            ImageView image = new ImageView(launcher);
+            image.setImageResource(iconRes);
+            image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            tile.addView(image, new LinearLayout.LayoutParams(dp(56, launcher), dp(56, launcher)));
+            TextView label = new TextView(launcher);
+            label.setText(BUILTIN_ICON_LABELS[i]);
+            label.setTextSize(10);
+            label.setGravity(Gravity.CENTER);
+            label.setMaxLines(1);
+            tile.addView(label, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            int position = grid.getChildCount();
+            GridLayout.LayoutParams params = new GridLayout.LayoutParams(
+                    GridLayout.spec(position / 5), GridLayout.spec(position % 5, 1f));
+            params.width = 0;
+            params.height = ViewGroup.LayoutParams.WRAP_CONTENT;
+            params.setMargins(spacing / 4, spacing / 4, spacing / 4, spacing / 4);
+            grid.addView(tile, params);
+            tile.setOnClickListener(v -> {
+                if (sComponent == null || sUser == null) return;
+                sPendingBuiltInIconRes = iconRes;
+                sPendingLibraryIconFile = null;
+                if (sIconPickerDialog != null) sIconPickerDialog.dismiss();
             });
         }
 
         ScrollView scroll = new ScrollView(launcher);
         scroll.addView(grid, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        android.util.DisplayMetrics metrics = launcher.getResources().getDisplayMetrics();
+        int dialogWidth = Math.min(metrics.widthPixels - dp(24, launcher), dp(560, launcher));
+        int dialogHeight = Math.min(dp(600, launcher), metrics.heightPixels - dp(64, launcher));
+        dialogHeight = Math.max(dp(260, launcher), dialogHeight);
+        int scrollHeight = Math.max(dp(148, launcher), dialogHeight - dp(112, launcher));
         content.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(420, launcher)));
+                ViewGroup.LayoutParams.MATCH_PARENT, scrollHeight));
+
         sIconPickerDialog = new AlertDialog.Builder(launcher)
                 .setTitle(R.string.edit_app_icon_library)
                 .setView(content)
                 .setNegativeButton(android.R.string.cancel, null).create();
         sIconPickerDialog.setOnDismissListener(ignored -> sIconPickerDialog = null);
         sIconPickerDialog.show();
+        if (sIconPickerDialog.getWindow() != null) {
+            sIconPickerDialog.getWindow().setLayout(dialogWidth, dialogHeight);
+        }
     }
 
     private static void openLibraryImportPicker(Launcher launcher) {
@@ -310,5 +338,7 @@ public final class AppIconEditor {
         sNameInput = null;
         sComponent = null;
         sUser = null;
+        sPendingLibraryIconFile = null;
+        sPendingBuiltInIconRes = 0;
     }
 }

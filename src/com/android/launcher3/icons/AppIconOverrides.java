@@ -61,6 +61,7 @@ public final class AppIconOverrides {
     private static final String LABEL_PREFIX = "label:";
     private static final String ICON_PREFIX = "icon:";
     private static final String LIBRARY_ICONS_KEY = "icon_library_files";
+    private static final String LIBRARY_ICON_ORDER_KEY = "icon_library_order";
     private static final String LOCAL_ICON_SCHEME = "launcher-icon";
     private static final int MAX_ICON_DIMENSION = 512;
     private static final long MAX_ICON_FILE_BYTES = 20L * 1024L * 1024L;
@@ -122,11 +123,20 @@ public final class AppIconOverrides {
         if (sourceUri == null) return false;
         String fileName = persistIconUri(context, sourceUri);
         if (fileName == null) return false;
+
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         Set<String> files = new HashSet<>(
                 prefs.getStringSet(LIBRARY_ICONS_KEY, Collections.emptySet()));
         files.add(fileName);
-        if (!prefs.edit().putStringSet(LIBRARY_ICONS_KEY, files).commit()) {
+
+        List<String> ordered = getLibraryIconFiles(context);
+        ordered.remove(fileName);
+        ordered.add(0, fileName);
+
+        if (!prefs.edit()
+                .putStringSet(LIBRARY_ICONS_KEY, files)
+                .putString(LIBRARY_ICON_ORDER_KEY, TextUtils.join("\n", ordered))
+                .commit()) {
             File file = getPrivateIconFile(context, fileName);
             if (file != null) file.delete();
             Log.e(TAG, "Failed to add image to private icon library");
@@ -137,10 +147,23 @@ public final class AppIconOverrides {
     }
 
     public static List<String> getLibraryIconFiles(Context context) {
-        Set<String> files = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getStringSet(LIBRARY_ICONS_KEY, Collections.emptySet());
-        List<String> result = new ArrayList<>(files);
-        Collections.sort(result);
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        Set<String> files = prefs.getStringSet(LIBRARY_ICONS_KEY, Collections.emptySet());
+        List<String> result = new ArrayList<>();
+
+        String storedOrder = prefs.getString(LIBRARY_ICON_ORDER_KEY, null);
+        if (!TextUtils.isEmpty(storedOrder)) {
+            for (String fileName : storedOrder.split("\\n")) {
+                if (files.contains(fileName) && !result.contains(fileName)) {
+                    result.add(fileName);
+                }
+            }
+        }
+
+        List<String> remaining = new ArrayList<>(files);
+        remaining.removeAll(result);
+        Collections.sort(remaining);
+        result.addAll(remaining);
         return result;
     }
 
