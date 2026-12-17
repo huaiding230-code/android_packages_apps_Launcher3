@@ -22,8 +22,10 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.BitmapDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.UserHandle;
 import android.text.TextUtils;
 import android.util.Log;
@@ -196,13 +198,35 @@ public final class AppIconOverrides {
         if (bitmap == null) return;
 
         try (LauncherIcons iconFactory = LauncherIcons.obtain(context)) {
-            // Keep a themed bitmap alongside the regular icon. The app-drawer setting adds
-            // FLAG_THEMED when creating the drawable, so custom icons must go through the same
-            // adaptive-icon/theme-controller pipeline as installed app icons.
+            // Keep the user's image as-is for normal display. In particular, do not wrap it in
+            // BaseIconFactory's default white adaptive-icon background.
             BaseIconFactory.IconOptions options =
-                    new BaseIconFactory.IconOptions().setUser(item.user);
-            BitmapInfo icon = iconFactory.createBadgedIconBitmap(
-                    new BitmapDrawable(context.getResources(), bitmap), options);
+                    new BaseIconFactory.IconOptions()
+                            .setUser(item.user)
+                            .setWrapNonAdaptiveIcon(false);
+            BitmapDrawable source = new BitmapDrawable(context.getResources(), bitmap);
+            BitmapInfo icon = iconFactory.createBadgedIconBitmap(source, options);
+
+            // Build only the monochrome theme layer from a transparent adaptive-icon wrapper.
+            // The wrapper is temporary: it is never used as the regular displayed bitmap, so it
+            // cannot add a white circular background or crop the user's original icon.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    && iconFactory.getThemeController() != null) {
+                AdaptiveIconDrawable themeSource = new AdaptiveIconDrawable(
+                        null, new BitmapDrawable(context.getResources(), bitmap));
+                var themeController = iconFactory.getThemeController();
+                var themedBitmap = themeController.createThemedBitmap(
+                        themeSource, icon, iconFactory, null);
+                icon = new BitmapInfo(
+                        icon.icon,
+                        icon.color,
+                        icon.getFlags(),
+                        icon.getDefaultIconShape(),
+                        themedBitmap,
+                        icon.getBadgeInfo(),
+                        icon.getDelegateFactory(),
+                        themeController.getBadgeProvider());
+            }
             ICON_CACHE.put(cacheKey, icon);
             item.bitmap = icon;
         } catch (RuntimeException e) {
