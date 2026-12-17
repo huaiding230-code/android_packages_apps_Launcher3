@@ -411,14 +411,13 @@ jobs:
 
       - name: Build installable Launcher3 APK
         timeout-minutes: 100
-        run: |
-          set -euo pipefail
-
         env:
           LAUNCHER9_KEYSTORE_BASE64: ${{ secrets.LAUNCHER9_KEYSTORE_BASE64 }}
           LAUNCHER9_KEYSTORE_PASSWORD: ${{ secrets.LAUNCHER9_KEYSTORE_PASSWORD }}
           LAUNCHER9_KEY_ALIAS: ${{ secrets.LAUNCHER9_KEY_ALIAS }}
           LAUNCHER9_KEY_PASSWORD: ${{ secrets.LAUNCHER9_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
           cd "$GITHUB_WORKSPACE/standalone"
 
           # LFS prebuilts must be real JAR files, not pointer text files.
