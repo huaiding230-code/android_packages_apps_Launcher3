@@ -604,8 +604,6 @@ public class LoaderTask implements Runnable {
                             + wai.getTargetComponent() + ", will attempt to load from iconBlob");
                     iconRequestInfo.loadIconFromDbBlob(mContext);
                 }
-                // Apply user customization after every cache and database icon fallback.
-                AppIconOverrides.apply(mContext, wai);
             }
         } finally {
             Trace.endSection();

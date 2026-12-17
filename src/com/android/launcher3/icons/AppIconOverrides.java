@@ -23,8 +23,10 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
+import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.BitmapDrawable;
 import android.net.Uri;
+import android.os.Build;
 import android.os.UserHandle;
 import android.text.TextUtils;
 import android.util.Log;
@@ -325,6 +327,26 @@ public final class AppIconOverrides {
                             .setWrapNonAdaptiveIcon(false);
             BitmapDrawable source = new BitmapDrawable(context.getResources(), bitmap);
             BitmapInfo icon = iconFactory.createBadgedIconBitmap(source, options);
+
+            // Retain a monochrome layer so custom icons participate in Android themed icons.
+            // Use the already normalized launcher bitmap instead of decoding the full source again.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                    && iconFactory.getThemeController() != null) {
+                AdaptiveIconDrawable themeSource = new AdaptiveIconDrawable(
+                        null, new BitmapDrawable(context.getResources(), icon.icon));
+                var themeController = iconFactory.getThemeController();
+                var themedBitmap = themeController.createThemedBitmap(
+                        themeSource, icon, iconFactory, null);
+                icon = new BitmapInfo(
+                        icon.icon,
+                        icon.color,
+                        icon.getFlags(),
+                        icon.getDefaultIconShape(),
+                        themedBitmap,
+                        icon.getBadgeInfo(),
+                        icon.getDelegateFactory(),
+                        themeController.getBadgeProvider());
+            }
 
             ICON_CACHE.put(cacheKey, icon);
             item.bitmap = icon;
