@@ -52,6 +52,7 @@ class DisplayInfoContainer(
             config.densityDpi != info.densityDpi ||
                 config.fontScale != info.fontScale ||
                 (info.screenSizeDp != from(config.screenHeightDp, config.screenWidthDp)) ||
+                config.smallestScreenWidthDp != info.smallestScreenWidthDp ||
                 windowContext.display.rotation != info.rotation ||
                 (wmProxy.showDesktopTaskbarForFreeformDisplay(windowContext) !=
                     info.showDesktopTaskbarForFreeformDisplay) ||
@@ -68,7 +69,8 @@ class DisplayInfoContainer(
         if (
             newInfo.densityDpi != oldInfo.densityDpi ||
                 newInfo.fontScale != oldInfo.fontScale ||
-                newInfo.navigationMode != oldInfo.navigationMode
+                newInfo.navigationMode != oldInfo.navigationMode ||
+                newInfo.smallestScreenWidthDp != oldInfo.smallestScreenWidthDp
         ) {
             // Bounds cache may not be valid anymore, recreate without cache
             newInfo = getNewInfo()

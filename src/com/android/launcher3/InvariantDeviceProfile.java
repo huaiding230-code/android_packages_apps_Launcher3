@@ -36,6 +36,7 @@ import static com.android.launcher3.deviceprofile.parser.DeviceTypedMap.INDEX_TW
 import static com.android.launcher3.display.LauncherDisplayInfo.CHANGE_DENSITY;
 import static com.android.launcher3.display.LauncherDisplayInfo.CHANGE_NAVIGATION_MODE;
 import static com.android.launcher3.display.LauncherDisplayInfo.CHANGE_SUPPORTED_BOUNDS;
+import static com.android.launcher3.display.LauncherDisplayInfo.CHANGE_SMALLEST_WIDTH;
 import static com.android.launcher3.testing.shared.ResourceUtils.INVALID_RESOURCE_HANDLE;
 import static com.android.launcher3.util.Executors.MAIN_EXECUTOR;
 import static com.android.launcher3.util.SimpleBroadcastReceiver.actionsFilter;
@@ -282,7 +283,7 @@ public class InvariantDeviceProfile {
         if (listenable != null) {
             lifeCycle.addCloseable(listenable.getChanges().forEach(MAIN_EXECUTOR, (flags) -> {
                 if ((flags & (CHANGE_DENSITY | CHANGE_SUPPORTED_BOUNDS
-                        | CHANGE_NAVIGATION_MODE)) != 0) {
+                        | CHANGE_NAVIGATION_MODE | CHANGE_SMALLEST_WIDTH)) != 0) {
                     onConfigChanged();
                 }
                 return null;
@@ -707,6 +708,11 @@ public class InvariantDeviceProfile {
                 minHeight = Math.min(minHeight,
                         dpiFromPx(bounds.availableSize.y, bounds.densityDpi));
             }
+        }
+
+        if (deviceType != TYPE_MULTI_DISPLAY
+                && displayInfo.smallestScreenWidthDp > 0) {
+            minWidth = displayInfo.smallestScreenWidthDp;
         }
 
         float width = minWidth;

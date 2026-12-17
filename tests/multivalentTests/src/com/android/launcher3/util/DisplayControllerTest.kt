@@ -34,6 +34,7 @@ import com.android.launcher3.display.DisplayController
 import com.android.launcher3.display.LauncherDisplayInfo
 import com.android.launcher3.display.LauncherDisplayInfo.Companion.CHANGE_DENSITY
 import com.android.launcher3.display.LauncherDisplayInfo.Companion.CHANGE_ROTATION
+import com.android.launcher3.display.LauncherDisplayInfo.Companion.CHANGE_SMALLEST_WIDTH
 import com.android.launcher3.testutil.rule.LazyInitRule.Companion.lazyRule
 import com.android.launcher3.util.Executors.IMMEDIATE_EXECUTOR
 import com.android.launcher3.util.window.CachedDisplayInfo
@@ -169,6 +170,19 @@ class DisplayControllerTest {
         displayController.notifyConfigChange(DEFAULT_DISPLAY)
 
         verify(displayInfoChangeListener).invoke(eq(CHANGE_ROTATION))
+    }
+
+    @Test
+    @UiThreadTest
+    fun testSmallestScreenWidthChange() {
+        val changedConfiguration = Configuration(configuration).apply {
+            smallestScreenWidthDp += 40
+        }
+        whenever(resources.configuration).thenReturn(changedConfiguration)
+
+        displayController.notifyConfigChange(DEFAULT_DISPLAY)
+
+        verify(displayInfoChangeListener).invoke(eq(CHANGE_SMALLEST_WIDTH))
     }
 
     @Test
