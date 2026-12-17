@@ -281,6 +281,12 @@ jobs:
           if text.count(old) != 1:
               raise SystemExit("Could not locate the standalone applicationId setting")
           text = text.replace(old, new)
+          old_min_sdk = "        minSdk 31\\n"
+          if text.count(old_min_sdk) != 1:
+              raise SystemExit("Could not locate the minimum SDK setting")
+          text = text.replace(old_min_sdk, "        minSdk 37\\n")
+          if text.count("        targetSdk 37") != 1:
+              raise SystemExit("Standalone target SDK is not Android 17")
           old_manifest = "manifest.srcFile 'AndroidManifest.xml'"
           new_manifest = "manifest.srcFile 'standalone/AndroidManifest.xml'"
           if text.count(old_manifest) != 1:
@@ -311,75 +317,9 @@ jobs:
           PY
 
           # Disable widgets in the launcher model and long-press menu.
-          bash tools/buildconfig.sh --pkg com.android.launcher3 --appId com.android.launcher3.standalone -d WIDGETS_ENABLED -d ICON_CACHE_DATABASE_ENABLED > generated-src/com/android/launcher3/BuildConfig.java
+          bash tools/buildconfig.sh --pkg com.android.launcher3 --appId com.android.launcher3.standalone -d WIDGETS_ENABLED > generated-src/com/android/launcher3/BuildConfig.java
           grep -q 'WIDGETS_ENABLED = false' generated-src/com/android/launcher3/BuildConfig.java
-          grep -q 'ICON_CACHE_DATABASE_ENABLED = false' generated-src/com/android/launcher3/BuildConfig.java
-
-          # Standalone keeps only the in-memory icon cache; app icons come from Android APIs.
-          python3 - <<'PY'
-          from pathlib import Path
-
-          def lines(*items):
-              return "\n".join(items) + "\n"
-
-          def patch_file(path, patches):
-              file = Path(path)
-              text = file.read_text()
-              for old, new, label in patches:
-                  count = text.count(old)
-                  if count != 1:
-                      raise SystemExit(f"{file} {label}: expected one match, got {count}")
-                  text = text.replace(old, new, 1)
-              file.write_text(text)
-
-          base = "platform_frameworks_libs/frameworks_libs_systemui/iconloaderlib/src/com/android/launcher3/icons/cache/BaseIconCache.kt"
-          patch_file(base, [
-              (
-                  lines('abstract class BaseIconCache'),
-                  lines('private const val ICON_CACHE_DATABASE_ENABLED = false', '', 'abstract class BaseIconCache'),
-                  "standalone disk-cache flag",
-              ),
-              (
-                  lines('            iconDb.clear()', '            iconDb.close()', '            iconDb = createIconDb(iconPixelSize)'),
-                  lines('            if (ICON_CACHE_DATABASE_ENABLED) {', '                iconDb.clear()', '                iconDb.close()', '                iconDb = createIconDb(iconPixelSize)', '            }'),
-                  "icon parameter reset",
-              ),
-              (
-                  lines('        iconDb.delete(', '            "$COLUMN_COMPONENT LIKE ? AND $COLUMN_USER = ?",', '            arrayOf("$packageName/%", getSerialNumberForUser(user).toString()),', '        )'),
-                  lines('        if (ICON_CACHE_DATABASE_ENABLED) {', '            iconDb.delete(', '                "$COLUMN_COMPONENT LIKE ? AND $COLUMN_USER = ?",', '                arrayOf("$packageName/%", getSerialNumberForUser(user).toString()),', '            )', '        }'),
-                  "package removal",
-              ),
-              (
-                  lines('    ): Boolean {', '        Trace.beginSection("loadIconIndividually")'),
-                  lines('    ): Boolean {', '        if (!ICON_CACHE_DATABASE_ENABLED) return false', '        Trace.beginSection("loadIconIndividually")'),
-                  "database lookup",
-              ),
-              (
-                  lines('        freshnessId: PersistedItemState,', '    ) {', '        val values = ContentValues()'),
-                  lines('        freshnessId: PersistedItemState,', '    ) {', '        if (!ICON_CACHE_DATABASE_ENABLED) return', '        val values = ContentValues()'),
-                  "database write",
-              ),
-          ])
-
-          handler = "platform_frameworks_libs/frameworks_libs_systemui/iconloaderlib/src/com/android/launcher3/icons/cache/IconCacheUpdateHandler.kt"
-          patch_file(handler, [
-              (
-                  lines('class IconCacheUpdateHandler('),
-                  lines('private const val ICON_CACHE_DATABASE_ENABLED = false', '', 'class IconCacheUpdateHandler('),
-                  "standalone disk-cache flag",
-              ),
-              (
-                  lines('        onUpdateCallback: OnUpdateCallback,', '    ) {', '        // Filter the list per user'),
-                  lines('        onUpdateCallback: OnUpdateCallback,', '    ) {', '        if (!ICON_CACHE_DATABASE_ENABLED) return', '', '        // Filter the list per user'),
-                  "update handler database scan",
-              ),
-              (
-                  lines('    fun finish() {', '        // Ignore any application info entries which are already correct'),
-                  lines('    fun finish() {', '        if (!ICON_CACHE_DATABASE_ENABLED) return', '', '        // Ignore any application info entries which are already correct'),
-                  "update handler database cleanup",
-              ),
-          ])
-          PY
+          grep -q 'ICON_CACHE_DATABASE_ENABLED = true' generated-src/com/android/launcher3/BuildConfig.java
 
           # Merge AOSP common and Launcher3 manifests, excluding all widget entry points.
           mkdir -p standalone
