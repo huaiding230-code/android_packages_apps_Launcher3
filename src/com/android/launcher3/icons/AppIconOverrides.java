@@ -22,7 +22,6 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Canvas;
 import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.BitmapDrawable;
 import android.net.Uri;
@@ -34,20 +33,14 @@ import android.util.Log;
 import com.android.launcher3.LauncherSettings;
 import com.android.launcher3.model.data.ItemInfoWithIcon;
 
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.IOException;
 import java.io.InputStream;
 import java.util.Map;
-import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Persists and applies user-selected labels and icons for individual launcher activities.
  *
- * Icons are copied into launcher-private storage so restoration never depends on an external
- * document provider or a persisted URI permission remaining available.
+ * Overrides are launcher-local: they do not modify the installed application or its package.
  */
 public final class AppIconOverrides {
 
@@ -55,10 +48,7 @@ public final class AppIconOverrides {
     private static final String PREFS_NAME = "app_icon_overrides";
     private static final String LABEL_PREFIX = "label:";
     private static final String ICON_PREFIX = "icon:";
-    private static final String LOCAL_ICON_SCHEME = "launcher-icon";
     private static final int MAX_ICON_DIMENSION = 512;
-    private static final long MAX_ICON_FILE_BYTES = 20L * 1024L * 1024L;
-    private static final int ICON_READ_ATTEMPTS = 3;
 
     private static final Map<String, BitmapInfo> ICON_CACHE = new ConcurrentHashMap<>();
 
@@ -98,66 +88,54 @@ public final class AppIconOverrides {
     }
 
     /**
-     * Copies the selected image into app-private storage immediately. The temporary URI grant is
-     * needed only while this method reads the selected document; no long-lived provider permission
-     * is required after the copy finishes.
+     * Stores a persistable document URI. The caller must launch ACTION_OPEN_DOCUMENT and pass
+     * the returned grant flags.
      */
     public static boolean setIconUri(Context context, ComponentName component, UserHandle user,
-            Uri uri) {
+            Uri uri, int grantFlags) {
         if (uri == null) return false;
+        int readFlags = grantFlags & Intent.FLAG_GRANT_READ_URI_PERMISSION;
+        if (readFlags == 0) return false;
+        try {
+            context.getContentResolver().takePersistableUriPermission(uri, readFlags);
+        } catch (SecurityException e) {
+            Log.w(TAG, "Unable to persist custom icon permission", e);
+            return false;
+        }
         return storeIconUri(context, component, user, uri);
     }
 
     public static boolean setBuiltInIcon(Context context, ComponentName component, UserHandle user,
             int drawableResId) {
-        Bitmap bitmap = null;
         try {
-            android.graphics.drawable.Drawable drawable = context.getDrawable(drawableResId);
-            if (drawable == null) return false;
-            int width = drawable.getIntrinsicWidth() > 0
-                    ? Math.min(drawable.getIntrinsicWidth(), MAX_ICON_DIMENSION) : 192;
-            int height = drawable.getIntrinsicHeight() > 0
-                    ? Math.min(drawable.getIntrinsicHeight(), MAX_ICON_DIMENSION) : 192;
-            bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-            Canvas canvas = new Canvas(bitmap);
-            drawable.setBounds(0, 0, width, height);
-            drawable.draw(canvas);
-
-            String localUri = persistBitmap(context, bitmap);
-            return localUri != null && storeLocalIconUri(context, component, user, localUri);
+            String name = context.getResources().getResourceEntryName(drawableResId);
+            Uri uri = new Uri.Builder().scheme("android.resource")
+                    .authority(context.getPackageName())
+                    .appendPath("drawable").appendPath(name).build();
+            return storeIconUri(context, component, user, uri);
         } catch (RuntimeException e) {
             Log.w(TAG, "Unable to store built-in icon", e);
             return false;
-        } finally {
-            if (bitmap != null) bitmap.recycle();
         }
     }
 
     private static boolean storeIconUri(Context context, ComponentName component, UserHandle user,
-            Uri sourceUri) {
-        String localUri = persistIconUri(context, sourceUri);
-        return localUri != null && storeLocalIconUri(context, component, user, localUri);
-    }
-
-    private static boolean storeLocalIconUri(Context context, ComponentName component,
-            UserHandle user, String localUri) {
+            Uri uri) {
+        String oldUri = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                .getString(iconKey(component, user), null);
         SharedPreferences prefs = context.getSharedPreferences(
                 PREFS_NAME, Context.MODE_PRIVATE);
-        String oldUri = prefs.getString(iconKey(component, user), null);
-
-        if (!prefs.edit().putString(iconKey(component, user), localUri).commit()) {
-            deleteStoredIcon(context, localUri);
-            Log.e(TAG, "Failed to persist custom app icon setting");
+        if (!prefs.edit().putString(iconKey(component, user), uri.toString()).commit()) {
+            Log.e(TAG, "Failed to persist custom app icon");
             return false;
         }
-
-        if (oldUri != null && !oldUri.equals(localUri)) {
+        if (oldUri != null && !oldUri.equals(uri.toString())) {
             ICON_CACHE.remove(componentKey(component, user) + ":" + oldUri);
-            deleteStoredIcon(context, oldUri);
+            try {
+                context.getContentResolver().releasePersistableUriPermission(
+                        Uri.parse(oldUri), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (SecurityException ignored) { }
         }
-        Log.i(TAG, "Saved custom app icon to private storage: package="
-                + component.getPackageName() + ", component=" + component.flattenToString()
-                + ", user=" + user.getIdentifier());
         return true;
     }
 
@@ -173,7 +151,12 @@ public final class AppIconOverrides {
         }
         if (oldUri != null) {
             ICON_CACHE.remove(componentKey(component, user) + ":" + oldUri);
-            deleteStoredIcon(context, oldUri);
+            try {
+                context.getContentResolver().releasePersistableUriPermission(
+                        Uri.parse(oldUri), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (SecurityException ignored) {
+                // The provider may already have revoked the grant.
+            }
         }
     }
 
@@ -211,34 +194,8 @@ public final class AppIconOverrides {
             return;
         }
 
-        Uri storedUri = Uri.parse(uriString);
-        Bitmap bitmap = decodeIconWithRetry(context, storedUri);
-        if (bitmap == null) {
-            Log.e(TAG, "Unable to restore custom icon after " + ICON_READ_ATTEMPTS
-                    + " attempts: package=" + component.getPackageName()
-                    + ", component=" + component.flattenToString()
-                    + ", user=" + item.user.getIdentifier()
-                    + ", uri=" + uriString);
-            return;
-        }
-
-        // Migrate icons saved by older builds from external/resource URIs to a private file.
-        if (!LOCAL_ICON_SCHEME.equals(storedUri.getScheme())) {
-            String migratedUri = persistBitmap(context, bitmap);
-            if (migratedUri != null) {
-                if (prefs.edit().putString(iconKey(component, item.user), migratedUri).commit()) {
-                    deleteStoredIcon(context, uriString);
-                    uriString = migratedUri;
-                    cacheKey = componentKey(component, item.user) + ":" + uriString;
-                    Log.i(TAG, "Migrated existing custom icon to private storage: package="
-                            + component.getPackageName() + ", component="
-                            + component.flattenToString());
-                } else {
-                    deleteStoredIcon(context, migratedUri);
-                    Log.e(TAG, "Unable to save migrated custom icon setting");
-                }
-            }
-        }
+        Bitmap bitmap = decodeIcon(context, Uri.parse(uriString));
+        if (bitmap == null) return;
 
         try (LauncherIcons iconFactory = LauncherIcons.obtain(context)) {
             // Keep the user's image as-is for normal display. In particular, do not wrap it in
@@ -277,22 +234,6 @@ public final class AppIconOverrides {
         }
     }
 
-    private static Bitmap decodeIconWithRetry(Context context, Uri uri) {
-        for (int attempt = 1; attempt <= ICON_READ_ATTEMPTS; attempt++) {
-            Bitmap bitmap = decodeIcon(context, uri);
-            if (bitmap != null) return bitmap;
-            if (attempt < ICON_READ_ATTEMPTS) {
-                try {
-                    Thread.sleep(100L * attempt);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    return null;
-                }
-            }
-        }
-        return null;
-    }
-
     private static Bitmap decodeIcon(Context context, Uri uri) {
         if ("android.resource".equals(uri.getScheme())
                 && context.getPackageName().equals(uri.getAuthority())) {
@@ -309,7 +250,7 @@ public final class AppIconOverrides {
                 int height = drawable.getIntrinsicHeight() > 0
                         ? Math.min(drawable.getIntrinsicHeight(), MAX_ICON_DIMENSION) : 192;
                 Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-                Canvas canvas = new Canvas(bitmap);
+                android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
                 drawable.setBounds(0, 0, width, height);
                 drawable.draw(canvas);
                 return bitmap;
@@ -318,151 +259,31 @@ public final class AppIconOverrides {
                 return null;
             }
         }
-
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
-        try (InputStream stream = openIconInputStream(context, uri)) {
+        try (InputStream stream = context.getContentResolver().openInputStream(uri)) {
             if (stream == null) return null;
             BitmapFactory.decodeStream(stream, null, bounds);
         } catch (Exception e) {
-            Log.w(TAG, "Unable to read custom icon bounds: " + uri, e);
+            Log.w(TAG, "Unable to read custom icon bounds", e);
             return null;
         }
 
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
-        int sampleSize = calculateSampleSize(bounds.outWidth, bounds.outHeight);
+        int sampleSize = 1;
+        while (Math.max(bounds.outWidth / sampleSize, bounds.outHeight / sampleSize)
+                > MAX_ICON_DIMENSION) {
+            sampleSize *= 2;
+        }
 
         BitmapFactory.Options options = new BitmapFactory.Options();
         options.inSampleSize = sampleSize;
         options.inPreferredConfig = Bitmap.Config.ARGB_8888;
-        try (InputStream stream = openIconInputStream(context, uri)) {
+        try (InputStream stream = context.getContentResolver().openInputStream(uri)) {
             return stream == null ? null : BitmapFactory.decodeStream(stream, null, options);
         } catch (Exception e) {
-            Log.w(TAG, "Unable to decode custom icon: " + uri, e);
+            Log.w(TAG, "Unable to decode custom icon", e);
             return null;
-        }
-    }
-
-    private static int calculateSampleSize(int width, int height) {
-        int sampleSize = 1;
-        while (Math.max(width / sampleSize, height / sampleSize) > MAX_ICON_DIMENSION) {
-            sampleSize *= 2;
-        }
-        return sampleSize;
-    }
-
-    private static InputStream openIconInputStream(Context context, Uri uri) throws IOException {
-        if (LOCAL_ICON_SCHEME.equals(uri.getScheme())) {
-            File file = getPrivateIconFile(context, uri);
-            return file == null || !file.isFile() ? null : new FileInputStream(file);
-        }
-        return context.getContentResolver().openInputStream(uri);
-    }
-
-    private interface IconFileWriter {
-        void write(File file) throws IOException;
-    }
-
-    private static String persistIconUri(Context context, Uri sourceUri) {
-        return writePrivateIcon(context, file -> {
-            try (InputStream input = context.getContentResolver().openInputStream(sourceUri);
-                    FileOutputStream output = new FileOutputStream(file)) {
-                if (input == null) throw new IOException("Selected icon provider returned no data");
-                byte[] buffer = new byte[8192];
-                long total = 0;
-                int count;
-                while ((count = input.read(buffer)) != -1) {
-                    total += count;
-                    if (total > MAX_ICON_FILE_BYTES) {
-                        throw new IOException("Selected icon exceeds size limit");
-                    }
-                    output.write(buffer, 0, count);
-                }
-                output.getFD().sync();
-            }
-        });
-    }
-
-    private static String persistBitmap(Context context, Bitmap bitmap) {
-        return writePrivateIcon(context, file -> {
-            try (FileOutputStream output = new FileOutputStream(file)) {
-                if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)) {
-                    throw new IOException("Unable to encode custom icon");
-                }
-                output.getFD().sync();
-            }
-        });
-    }
-
-    private static String writePrivateIcon(Context context, IconFileWriter writer) {
-        File directory = new File(context.getFilesDir(), "app_icon_overrides");
-        if (!directory.isDirectory() && !directory.mkdirs()) {
-            Log.e(TAG, "Unable to create private app icon directory: " + directory);
-            return null;
-        }
-
-        File temporaryFile = null;
-        File savedFile = null;
-        try {
-            temporaryFile = File.createTempFile("icon-", ".tmp", directory);
-            writer.write(temporaryFile);
-            if (temporaryFile.length() <= 0 || temporaryFile.length() > MAX_ICON_FILE_BYTES) {
-                throw new IOException("Invalid custom icon file size: " + temporaryFile.length());
-            }
-
-            BitmapFactory.Options bounds = new BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            BitmapFactory.decodeFile(temporaryFile.getAbsolutePath(), bounds);
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                throw new IOException("Selected file is not a supported image");
-            }
-
-            BitmapFactory.Options validation = new BitmapFactory.Options();
-            validation.inSampleSize = calculateSampleSize(bounds.outWidth, bounds.outHeight);
-            validation.inPreferredConfig = Bitmap.Config.ARGB_8888;
-            Bitmap testBitmap = BitmapFactory.decodeFile(
-                    temporaryFile.getAbsolutePath(), validation);
-            if (testBitmap == null) throw new IOException("Unable to decode selected image");
-            testBitmap.recycle();
-
-            String fileName = UUID.randomUUID().toString() + ".img";
-            savedFile = new File(directory, fileName);
-            if (!temporaryFile.renameTo(savedFile)) {
-                throw new IOException("Unable to finalize private custom icon file");
-            }
-            return new Uri.Builder().scheme(LOCAL_ICON_SCHEME).appendPath(fileName).build()
-                    .toString();
-        } catch (Exception e) {
-            Log.w(TAG, "Unable to copy custom icon into private storage", e);
-            if (savedFile != null) savedFile.delete();
-            return null;
-        } finally {
-            if (temporaryFile != null) temporaryFile.delete();
-        }
-    }
-
-    private static File getPrivateIconFile(Context context, Uri uri) {
-        String fileName = uri.getLastPathSegment();
-        if (TextUtils.isEmpty(fileName)
-                || !fileName.matches("[0-9a-fA-F-]{36}\\.img")) {
-            return null;
-        }
-        File directory = new File(context.getFilesDir(), "app_icon_overrides");
-        return new File(directory, fileName);
-    }
-
-    private static void deleteStoredIcon(Context context, String uriString) {
-        try {
-            Uri uri = Uri.parse(uriString);
-            if (LOCAL_ICON_SCHEME.equals(uri.getScheme())) {
-                File file = getPrivateIconFile(context, uri);
-                if (file != null) file.delete();
-            } else if ("content".equals(uri.getScheme())) {
-                context.getContentResolver().releasePersistableUriPermission(
-                        uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            }
-        } catch (RuntimeException e) {
-            Log.w(TAG, "Unable to release old custom icon data: " + uriString, e);
         }
     }
 }

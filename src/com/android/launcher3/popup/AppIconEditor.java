@@ -223,7 +223,8 @@ public final class AppIconEditor {
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("image/*");
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION
+                | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
         try {
             launcher.startActivityForResult(intent, REQUEST_PICK_ICON);
         } catch (ActivityNotFoundException e) {
@@ -239,7 +240,7 @@ public final class AppIconEditor {
                 && sComponent != null && sUser != null) {
             Uri uri = data.getData();
             if (AppIconOverrides.setIconUri(
-                    launcher, sComponent, sUser, uri)) {
+                    launcher, sComponent, sUser, uri, data.getFlags())) {
                 if (sChooseIconButton != null) {
                     sChooseIconButton.setText(R.string.edit_app_choose_icon);
                 }
