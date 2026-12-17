@@ -22,6 +22,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.drawable.BitmapDrawable;
 import android.net.Uri;
 import android.os.UserHandle;
 import android.text.TextUtils;
@@ -195,7 +196,13 @@ public final class AppIconOverrides {
         if (bitmap == null) return;
 
         try (LauncherIcons iconFactory = LauncherIcons.obtain(context)) {
-            BitmapInfo icon = iconFactory.createIconBitmap(bitmap, false);
+            // Keep a themed bitmap alongside the regular icon. The app-drawer setting adds
+            // FLAG_THEMED when creating the drawable, so custom icons must go through the same
+            // adaptive-icon/theme-controller pipeline as installed app icons.
+            BaseIconFactory.IconOptions options =
+                    new BaseIconFactory.IconOptions().setUser(item.user);
+            BitmapInfo icon = iconFactory.createBadgedIconBitmap(
+                    new BitmapDrawable(context.getResources(), bitmap), options);
             ICON_CACHE.put(cacheKey, icon);
             item.bitmap = icon;
         } catch (RuntimeException e) {
