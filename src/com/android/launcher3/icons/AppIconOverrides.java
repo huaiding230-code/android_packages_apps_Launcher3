@@ -23,10 +23,8 @@ import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
-import android.graphics.drawable.AdaptiveIconDrawable;
 import android.graphics.drawable.BitmapDrawable;
 import android.net.Uri;
-import android.os.Build;
 import android.os.UserHandle;
 import android.text.TextUtils;
 import android.util.Log;
@@ -64,7 +62,6 @@ public final class AppIconOverrides {
     private static final String LOCAL_ICON_SCHEME = "launcher-icon";
     private static final int MAX_ICON_DIMENSION = 512;
     private static final long MAX_ICON_FILE_BYTES = 20L * 1024L * 1024L;
-    private static final int ICON_READ_ATTEMPTS = 3;
 
     private static final Map<String, BitmapInfo> ICON_CACHE = new ConcurrentHashMap<>();
 
@@ -72,6 +69,11 @@ public final class AppIconOverrides {
 
     private static String componentKey(ComponentName component, UserHandle user) {
         return user.getIdentifier() + ":" + component.flattenToString();
+    }
+
+    // A library image can be used by several apps. Cache its rendered icon once per user.
+    private static String iconCacheKey(UserHandle user, String storedIcon) {
+        return user.getIdentifier() + ":" + storedIcon;
     }
 
     private static String labelKey(ComponentName component, UserHandle user) {
@@ -163,11 +165,10 @@ public final class AppIconOverrides {
             return false;
         }
         if (oldFile != null && !oldFile.equals(fileName)) {
-            ICON_CACHE.remove(componentKey(component, user) + ":" + oldFile);
+            ICON_CACHE.remove(iconCacheKey(user, oldFile));
             deleteStoredIcon(context, oldFile);
         }
-        ICON_CACHE.remove(componentKey(component, user) + ":" + fileName);
-        Log.i(TAG, "Applied library icon: package=" + component.getPackageName()
+                Log.i(TAG, "Applied library icon: package=" + component.getPackageName()
                 + ", component=" + component.flattenToString() + ", file=" + fileName);
         return true;
     }
@@ -218,7 +219,7 @@ public final class AppIconOverrides {
         }
 
         if (oldUri != null && !oldUri.equals(localFileName)) {
-            ICON_CACHE.remove(componentKey(component, user) + ":" + oldUri);
+            ICON_CACHE.remove(iconCacheKey(user, oldUri));
             deleteStoredIcon(context, oldUri);
         }
         Log.i(TAG, "Saved custom app icon file: package="
@@ -238,7 +239,7 @@ public final class AppIconOverrides {
             return;
         }
         if (oldUri != null) {
-            ICON_CACHE.remove(componentKey(component, user) + ":" + oldUri);
+            ICON_CACHE.remove(iconCacheKey(user, oldUri));
             deleteStoredIcon(context, oldUri);
         }
     }
@@ -279,16 +280,16 @@ public final class AppIconOverrides {
         String storedIcon = prefs.getString(iconKey(component, item.user), null);
         if (TextUtils.isEmpty(storedIcon)) return;
 
-        String cacheKey = componentKey(component, item.user) + ":" + storedIcon;
+        String cacheKey = iconCacheKey(item.user, storedIcon);
         BitmapInfo cached = ICON_CACHE.get(cacheKey);
         if (cached != null) {
             item.bitmap = cached;
             return;
         }
 
-        Bitmap bitmap = decodeIconWithRetry(context, storedIcon);
+        Bitmap bitmap = decodeStoredIcon(context, storedIcon);
         if (bitmap == null) {
-            Log.e(TAG, "Unable to restore custom icon after " + ICON_READ_ATTEMPTS
+            Log.e(TAG, "Unable to restore custom icon"
                     + " attempts: package=" + component.getPackageName()
                     + ", component=" + component.flattenToString()
                     + ", user=" + item.user.getIdentifier()
@@ -304,7 +305,7 @@ public final class AppIconOverrides {
                 if (prefs.edit().putString(iconKey(component, item.user), migratedFileName).commit()) {
                     deleteStoredIcon(context, storedIcon);
                     storedIcon = migratedFileName;
-                    cacheKey = componentKey(component, item.user) + ":" + storedIcon;
+                    cacheKey = iconCacheKey(item.user, storedIcon);
                     Log.i(TAG, "Migrated custom icon to private file: package="
                             + component.getPackageName() + ", component="
                             + component.flattenToString() + ", file=" + migratedFileName);
@@ -325,47 +326,11 @@ public final class AppIconOverrides {
             BitmapDrawable source = new BitmapDrawable(context.getResources(), bitmap);
             BitmapInfo icon = iconFactory.createBadgedIconBitmap(source, options);
 
-            // Build only the monochrome theme layer from a transparent adaptive-icon wrapper.
-            // The wrapper is temporary: it is never used as the regular displayed bitmap, so it
-            // cannot add a white circular background or crop the user's original icon.
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-                    && iconFactory.getThemeController() != null) {
-                AdaptiveIconDrawable themeSource = new AdaptiveIconDrawable(
-                        null, new BitmapDrawable(context.getResources(), bitmap));
-                var themeController = iconFactory.getThemeController();
-                var themedBitmap = themeController.createThemedBitmap(
-                        themeSource, icon, iconFactory, null);
-                icon = new BitmapInfo(
-                        icon.icon,
-                        icon.color,
-                        icon.getFlags(),
-                        icon.getDefaultIconShape(),
-                        themedBitmap,
-                        icon.getBadgeInfo(),
-                        icon.getDelegateFactory(),
-                        themeController.getBadgeProvider());
-            }
             ICON_CACHE.put(cacheKey, icon);
             item.bitmap = icon;
         } catch (RuntimeException e) {
             Log.w(TAG, "Unable to create custom launcher icon", e);
         }
-    }
-
-    private static Bitmap decodeIconWithRetry(Context context, String storedIcon) {
-        for (int attempt = 1; attempt <= ICON_READ_ATTEMPTS; attempt++) {
-            Bitmap bitmap = decodeStoredIcon(context, storedIcon);
-            if (bitmap != null) return bitmap;
-            if (attempt < ICON_READ_ATTEMPTS) {
-                try {
-                    Thread.sleep(100L * attempt);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                    return null;
-                }
-            }
-        }
-        return null;
     }
 
     private static Bitmap decodeStoredIcon(Context context, String storedIcon) {
