@@ -532,6 +532,15 @@ public class LoaderTask implements Runnable {
 
             var loadedItems =
                     itemProcessor.finalizeData(mModelDelegate, mModel.getModelDbController());
+
+            // Reapply custom app appearance after finalizeData, which may reload cached icons
+            // for folder and app-group items. This must be the last workspace icon write before
+            // the completed model is published and bound to Launcher views.
+            for (ItemInfo item : loadedItems) {
+                if (item instanceof WorkspaceItemInfo workspaceItem) {
+                    AppIconOverrides.apply(mContext, workspaceItem);
+                }
+            }
             if (mIsRestoreFromBackup || mPrefs.get(PREF_MIGRATION_PENDING)) {
                 mBrowserIconMigratorFactory
                         .createBrowserIconMigrator(loadedItems,
