@@ -51,25 +51,48 @@ public final class AppIconOverrides {
     private static final int MAX_ICON_DIMENSION = 512;
 
     private static final Map<String, BitmapInfo> ICON_CACHE = new ConcurrentHashMap<>();
+    private static final java.util.Set<String> RESTORE_LOGGED =
+            ConcurrentHashMap.newKeySet();
 
     private AppIconOverrides() {}
 
+    // Keep the original component-level key for compatibility with existing saved settings.
     private static String componentKey(ComponentName component, UserHandle user) {
         return user.getIdentifier() + ":" + component.flattenToString();
+    }
+
+    // Also persist a package-level key so aliases or activity-component changes do not make a
+    // previously selected app appearance disappear after LauncherApps rebuilds the model.
+    private static String packageKey(ComponentName component, UserHandle user) {
+        return user.getIdentifier() + ":" + component.getPackageName();
     }
 
     private static String labelKey(ComponentName component, UserHandle user) {
         return LABEL_PREFIX + componentKey(component, user);
     }
 
+    private static String packageLabelKey(ComponentName component, UserHandle user) {
+        return LABEL_PREFIX + packageKey(component, user);
+    }
+
     private static String iconKey(ComponentName component, UserHandle user) {
         return ICON_PREFIX + componentKey(component, user);
     }
 
+    private static String packageIconKey(ComponentName component, UserHandle user) {
+        return ICON_PREFIX + packageKey(component, user);
+    }
+
+    private static String iconCacheKey(ComponentName component, UserHandle user, String uri) {
+        return packageKey(component, user) + ":" + uri;
+    }
+
     public static String getLabel(Context context, ComponentName component, UserHandle user,
             String fallback) {
-        return context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getString(labelKey(component, user), fallback);
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
+        String value = prefs.getString(packageLabelKey(component, user), null);
+        if (value == null) value = prefs.getString(labelKey(component, user), null);
+        return value == null ? fallback : value;
     }
 
     public static void setLabel(Context context, ComponentName component, UserHandle user,
@@ -79,11 +102,18 @@ public final class AppIconOverrides {
         String value = label == null ? "" : label.trim();
         if (value.isEmpty()) {
             editor.remove(labelKey(component, user));
+            editor.remove(packageLabelKey(component, user));
         } else {
             editor.putString(labelKey(component, user), value);
+            editor.putString(packageLabelKey(component, user), value);
         }
         if (!editor.commit()) {
             Log.e(TAG, "Failed to persist custom app label");
+        } else {
+            Log.i(TAG, "Saved custom label: package=" + component.getPackageName()
+                    + ", component=" + component.flattenToString()
+                    + ", user=" + user.getIdentifier()
+                    + ", contextPackage=" + context.getPackageName());
         }
     }
 
@@ -121,35 +151,47 @@ public final class AppIconOverrides {
 
     private static boolean storeIconUri(Context context, ComponentName component, UserHandle user,
             Uri uri) {
-        String oldUri = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-                .getString(iconKey(component, user), null);
         SharedPreferences prefs = context.getSharedPreferences(
                 PREFS_NAME, Context.MODE_PRIVATE);
-        if (!prefs.edit().putString(iconKey(component, user), uri.toString()).commit()) {
+        String oldUri = prefs.getString(packageIconKey(component, user), null);
+        if (oldUri == null) oldUri = prefs.getString(iconKey(component, user), null);
+        if (!prefs.edit()
+                .putString(iconKey(component, user), uri.toString())
+                .putString(packageIconKey(component, user), uri.toString())
+                .commit()) {
             Log.e(TAG, "Failed to persist custom app icon");
             return false;
         }
         if (oldUri != null && !oldUri.equals(uri.toString())) {
+            ICON_CACHE.remove(iconCacheKey(component, user, oldUri));
             ICON_CACHE.remove(componentKey(component, user) + ":" + oldUri);
             try {
                 context.getContentResolver().releasePersistableUriPermission(
                         Uri.parse(oldUri), Intent.FLAG_GRANT_READ_URI_PERMISSION);
             } catch (SecurityException ignored) { }
         }
+        Log.i(TAG, "Saved custom icon: package=" + component.getPackageName()
+                + ", component=" + component.flattenToString()
+                + ", user=" + user.getIdentifier()
+                + ", contextPackage=" + context.getPackageName());
         return true;
     }
 
     public static void reset(Context context, ComponentName component, UserHandle user) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        String oldUri = prefs.getString(iconKey(component, user), null);
+        String oldUri = prefs.getString(packageIconKey(component, user), null);
+        if (oldUri == null) oldUri = prefs.getString(iconKey(component, user), null);
         if (!prefs.edit()
                 .remove(labelKey(component, user))
+                .remove(packageLabelKey(component, user))
                 .remove(iconKey(component, user))
+                .remove(packageIconKey(component, user))
                 .commit()) {
             Log.e(TAG, "Failed to reset custom app appearance");
             return;
         }
         if (oldUri != null) {
+            ICON_CACHE.remove(iconCacheKey(component, user, oldUri));
             ICON_CACHE.remove(componentKey(component, user) + ":" + oldUri);
             try {
                 context.getContentResolver().releasePersistableUriPermission(
@@ -172,7 +214,10 @@ public final class AppIconOverrides {
 
         SharedPreferences prefs =
                 context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-        String label = prefs.getString(labelKey(component, item.user), null);
+        String label = prefs.getString(packageLabelKey(component, item.user), null);
+        if (label == null) label = prefs.getString(labelKey(component, item.user), null);
+        String uriString = prefs.getString(packageIconKey(component, item.user), null);
+        if (uriString == null) uriString = prefs.getString(iconKey(component, item.user), null);
         if (!TextUtils.isEmpty(label)) {
             item.title = label;
             try {
@@ -184,10 +229,17 @@ public final class AppIconOverrides {
             }
         }
 
-        String uriString = prefs.getString(iconKey(component, item.user), null);
+        if (RESTORE_LOGGED.add(componentKey(component, item.user))) {
+            Log.i(TAG, "Restore lookup: package=" + component.getPackageName()
+                    + ", component=" + component.flattenToString()
+                    + ", user=" + item.user.getIdentifier()
+                    + ", labelFound=" + !TextUtils.isEmpty(label)
+                    + ", iconFound=" + !TextUtils.isEmpty(uriString)
+                    + ", contextPackage=" + context.getPackageName());
+        }
         if (TextUtils.isEmpty(uriString)) return;
 
-        String cacheKey = componentKey(component, item.user) + ":" + uriString;
+        String cacheKey = iconCacheKey(component, item.user, uriString);
         BitmapInfo cached = ICON_CACHE.get(cacheKey);
         if (cached != null) {
             item.bitmap = cached;
