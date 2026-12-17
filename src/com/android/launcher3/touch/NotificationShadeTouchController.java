@@ -84,8 +84,10 @@ public final class NotificationShadeTouchController implements TouchController {
             float dy = ev.getY() - mDownEvent.y;
             float dx = ev.getX() - mDownEvent.x;
             if (dy > mTouchSlop && dy > Math.abs(dx)) {
-                mExpanded = true;
-                expandNotificationsPanel();
+                if (!mExpanded) {
+                    mExpanded = true;
+                    expandNotificationsPanel();
+                }
                 return true;
             }
             if (Math.abs(dx) > mTouchSlop) {
