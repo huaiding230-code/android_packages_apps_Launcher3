@@ -203,7 +203,18 @@ public class SettingsCache extends ContentObserver {
         } else if (keyUri.toString().startsWith(LINEAGE_SYSTEM_URI_PREFIX)) {
             newVal = getLineageSystemInt(key, defaultValue) == 1;
         } else { // SETTING_SECURE
-            newVal = Settings.Secure.getInt(mResolver, key, defaultValue) == 1;
+            try {
+                newVal = Settings.Secure.getInt(mResolver, key, defaultValue) == 1;
+            } catch (SecurityException e) {
+                if (!PRIVATE_SPACE_HIDE_WHEN_LOCKED_URI.equals(keyUri)) {
+                    throw e;
+                }
+                // Standalone launchers cannot read this hidden system setting.
+                // Keep the Private Space entry visible; Android still enforces the lock.
+                Log.w("SettingsCache",
+                        "Cannot read Private Space hide-entry setting; keeping entry visible");
+                newVal = false;
+            }
         }
 
         return newVal;
