@@ -713,6 +713,5 @@
     <string name="edit_app_name_hint">App name</string>
     <string name="edit_app_choose_icon">Choose icon</string>
     <string name="edit_app_reset">Reset</string>
-    <string name="edit_app_updated">App appearance updated</string>
     <string name="edit_app_icon_permission_error">Could not keep access to this image. Choose another image.</string>
 </resources>

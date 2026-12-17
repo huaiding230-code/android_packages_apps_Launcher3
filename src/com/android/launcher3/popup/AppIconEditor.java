@@ -47,7 +47,6 @@ public final class AppIconEditor {
 
     private static final int REQUEST_PICK_ICON = 0x4A71;
 
-    private static Launcher sLauncher;
     private static ComponentName sComponent;
     private static UserHandle sUser;
     private static EditText sNameInput;
@@ -110,7 +109,6 @@ public final class AppIconEditor {
         if (component == null) return;
 
         dismissExistingDialog();
-        sLauncher = launcher;
         sComponent = component;
         sUser = item.user;
 
@@ -158,13 +156,11 @@ public final class AppIconEditor {
                 AppIconOverrides.setLabel(launcher, sComponent, sUser,
                         sNameInput.getText().toString());
                 launcher.refreshAppIconOverrides(sComponent.getPackageName(), sUser);
-                Toast.makeText(launcher, R.string.edit_app_updated, Toast.LENGTH_SHORT).show();
                 dialog.dismiss();
             });
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
                 AppIconOverrides.reset(launcher, sComponent, sUser);
                 launcher.refreshAppIconOverrides(sComponent.getPackageName(), sUser);
-                Toast.makeText(launcher, R.string.edit_app_updated, Toast.LENGTH_SHORT).show();
                 dialog.dismiss();
             });
         });
@@ -204,8 +200,7 @@ public final class AppIconEditor {
                 if (sComponent == null || sUser == null) return;
                 if (AppIconOverrides.setBuiltInIcon(launcher, sComponent, sUser, iconRes)) {
                     launcher.refreshAppIconOverrides(sComponent.getPackageName(), sUser);
-                    Toast.makeText(launcher, R.string.edit_app_updated, Toast.LENGTH_SHORT).show();
-                    if (sIconPickerDialog != null) sIconPickerDialog.dismiss();
+                        if (sIconPickerDialog != null) sIconPickerDialog.dismiss();
                     if (sDialog != null) sDialog.dismiss();
                 }
             });
@@ -250,7 +245,6 @@ public final class AppIconEditor {
                     sChooseIconButton.setText(R.string.edit_app_choose_icon);
                 }
                 launcher.refreshAppIconOverrides(sComponent.getPackageName(), sUser);
-                Toast.makeText(launcher, R.string.edit_app_updated, Toast.LENGTH_SHORT).show();
             } else {
                 Toast.makeText(launcher, R.string.edit_app_icon_permission_error,
                         Toast.LENGTH_LONG).show();
@@ -271,7 +265,6 @@ public final class AppIconEditor {
         sDialog = null;
         sNameInput = null;
         sChooseIconButton = null;
-        sLauncher = null;
         sComponent = null;
         sUser = null;
     }
