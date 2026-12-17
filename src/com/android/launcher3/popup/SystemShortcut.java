@@ -16,8 +16,10 @@ import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ShortcutInfo;
 import android.graphics.Rect;
+import android.os.Bundle;
 import android.os.Process;
 import android.os.UserHandle;
+import android.os.UserManager;
 import android.util.Log;
 import android.view.View;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -462,45 +464,59 @@ public abstract class SystemShortcut<T extends ActivityContext> extends ItemInfo
                 if (originalView == null) {
                     return null;
                 }
-                if (!Flags.enablePrivateSpace()) {
+
+                Context context = originalView.getContext();
+                boolean isPrivateProfile = UserCache.INSTANCE.get(context)
+                        .getUserInfo(itemInfo.user).isPrivate();
+                if (isPrivateProfile && !Flags.enablePrivateSpace()) {
                     return null;
                 }
-                if (!UserCache.INSTANCE.get(originalView.getContext()).getUserInfo(
-                        itemInfo.user).isPrivate()) {
-                    // If app is not Private Space app.
+
+                UserManager userManager =
+                        (UserManager) context.getSystemService(Context.USER_SERVICE);
+                if (userManager == null) {
                     return null;
                 }
-                ComponentName cn = SecondaryDropTarget.getUninstallTarget(originalView.getContext(),
-                        itemInfo);
+                Bundle restrictions = userManager.getUserRestrictions(itemInfo.user);
+                if (restrictions.getBoolean(UserManager.DISALLOW_APPS_CONTROL, false)
+                        || restrictions.getBoolean(UserManager.DISALLOW_UNINSTALL_APPS, false)) {
+                    return null;
+                }
+
+                ComponentName cn = SecondaryDropTarget.getUninstallTarget(context, itemInfo);
                 if (cn == null) {
-                    // If component name is null, don't show uninstall shortcut.
-                    // System apps will have component name as null.
+                    // System apps and non-application items cannot be uninstalled here.
                     return null;
                 }
-                return new UninstallApp(activityContext, itemInfo, originalView, cn);
+                return new UninstallApp(
+                        activityContext, itemInfo, originalView, cn, isPrivateProfile);
             };
 
     private static class UninstallApp<T extends ActivityContext> extends SystemShortcut<T> {
         @NonNull
         ComponentName mComponentName;
+        private final boolean mIsPrivateProfile;
 
         UninstallApp(T target, ItemInfo itemInfo, @NonNull View originalView,
-                @NonNull ComponentName cn) {
+                @NonNull ComponentName cn, boolean isPrivateProfile) {
             super(R.drawable.ic_uninstall_no_shadow,
-                    R.string.uninstall_private_system_shortcut_label, target,
-                    itemInfo, originalView);
+                    isPrivateProfile ? R.string.uninstall_private_system_shortcut_label
+                            : R.string.uninstall_drop_target_label,
+                    target, itemInfo, originalView);
             mComponentName = cn;
-
+            mIsPrivateProfile = isPrivateProfile;
         }
 
         @Override
         public void onClick(View view) {
             dismissTaskMenuView();
             SecondaryDropTarget.performUninstall(view.getContext(), mComponentName, mItemInfo);
-            mTarget.getStatsLogManager()
-                    .logger()
-                    .withItemInfo(mItemInfo)
-                    .log(LAUNCHER_PRIVATE_SPACE_UNINSTALL_SYSTEM_SHORTCUT_TAP);
+            if (mIsPrivateProfile) {
+                mTarget.getStatsLogManager()
+                        .logger()
+                        .withItemInfo(mItemInfo)
+                        .log(LAUNCHER_PRIVATE_SPACE_UNINSTALL_SYSTEM_SHORTCUT_TAP);
+            }
         }
     }
 
