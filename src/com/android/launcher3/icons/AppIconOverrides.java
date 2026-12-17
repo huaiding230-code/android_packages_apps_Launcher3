@@ -356,7 +356,7 @@ public final class AppIconOverrides {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                     && iconFactory.getThemeController() != null) {
                 AdaptiveIconDrawable themeSource = new AdaptiveIconDrawable(
-                        null, new BitmapDrawable(context.getResources(), icon.icon));
+                        null, new BitmapDrawable(context.getResources(), bitmap));
                 var themeController = iconFactory.getThemeController();
                 var themedBitmap = themeController.createThemedBitmap(
                         themeSource, icon, iconFactory, null);
