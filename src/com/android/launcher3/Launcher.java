@@ -258,6 +258,7 @@ import java.io.FileDescriptor;
 import java.io.PrintWriter;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -882,11 +883,14 @@ public class Launcher extends StatefulActivity<LauncherState>
         handleActivityResult(requestCode, resultCode, data);
     }
 
-    /** Reloads app icons and labels after a per-app appearance override changes. */
-    public void refreshAppIconOverrides() {
-        if (mModel != null) {
-            mModel.forceReload("app-icon-overrides");
+    /** Updates only the affected package after a per-app appearance override changes. */
+    public void refreshAppIconOverrides(String packageName, UserHandle user) {
+        if (mModel == null || TextUtils.isEmpty(packageName) || user == null) {
+            return;
         }
+        HashSet<String> updatedPackages = new HashSet<>();
+        updatedPackages.add(packageName);
+        mModel.onPackageIconsUpdated(updatedPackages, user);
     }
 
     /**

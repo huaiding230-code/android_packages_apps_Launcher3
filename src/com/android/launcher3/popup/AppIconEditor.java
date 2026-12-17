@@ -157,13 +157,13 @@ public final class AppIconEditor {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
                 AppIconOverrides.setLabel(launcher, sComponent, sUser,
                         sNameInput.getText().toString());
-                launcher.refreshAppIconOverrides();
+                launcher.refreshAppIconOverrides(sComponent.getPackageName(), sUser);
                 Toast.makeText(launcher, R.string.edit_app_updated, Toast.LENGTH_SHORT).show();
                 dialog.dismiss();
             });
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
                 AppIconOverrides.reset(launcher, sComponent, sUser);
-                launcher.refreshAppIconOverrides();
+                launcher.refreshAppIconOverrides(sComponent.getPackageName(), sUser);
                 Toast.makeText(launcher, R.string.edit_app_updated, Toast.LENGTH_SHORT).show();
                 dialog.dismiss();
             });
@@ -203,7 +203,7 @@ public final class AppIconEditor {
             tile.setOnClickListener(v -> {
                 if (sComponent == null || sUser == null) return;
                 if (AppIconOverrides.setBuiltInIcon(launcher, sComponent, sUser, iconRes)) {
-                    launcher.refreshAppIconOverrides();
+                    launcher.refreshAppIconOverrides(sComponent.getPackageName(), sUser);
                     Toast.makeText(launcher, R.string.edit_app_updated, Toast.LENGTH_SHORT).show();
                     if (sIconPickerDialog != null) sIconPickerDialog.dismiss();
                     if (sDialog != null) sDialog.dismiss();
@@ -249,7 +249,7 @@ public final class AppIconEditor {
                 if (sChooseIconButton != null) {
                     sChooseIconButton.setText(R.string.edit_app_choose_icon);
                 }
-                launcher.refreshAppIconOverrides();
+                launcher.refreshAppIconOverrides(sComponent.getPackageName(), sUser);
                 Toast.makeText(launcher, R.string.edit_app_updated, Toast.LENGTH_SHORT).show();
             } else {
                 Toast.makeText(launcher, R.string.edit_app_icon_permission_error,
