@@ -70,6 +70,7 @@ import com.android.launcher3.homescreenfiles.HomeScreenFile;
 import com.android.launcher3.homescreenfiles.HomeScreenFilesProvider;
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUpdate;
 import com.android.launcher3.homescreenfiles.HomeScreenFilesUpdateTask;
+import com.android.launcher3.icons.AppIconOverrides;
 import com.android.launcher3.icons.CacheableShortcutCachingLogic;
 import com.android.launcher3.icons.CacheableShortcutInfo;
 import com.android.launcher3.icons.IconCache;
@@ -594,6 +595,8 @@ public class LoaderTask implements Runnable {
                             + wai.getTargetComponent() + ", will attempt to load from iconBlob");
                     iconRequestInfo.loadIconFromDbBlob(mContext);
                 }
+                // Apply user customization after every cache and database icon fallback.
+                AppIconOverrides.apply(mContext, wai);
             }
         } finally {
             Trace.endSection();

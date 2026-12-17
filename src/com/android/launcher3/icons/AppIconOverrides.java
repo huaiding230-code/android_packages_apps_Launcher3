@@ -79,7 +79,9 @@ public final class AppIconOverrides {
         } else {
             editor.putString(labelKey(component, user), value);
         }
-        editor.apply();
+        if (!editor.commit()) {
+            Log.e(TAG, "Failed to persist custom app label");
+        }
     }
 
     /**
@@ -118,8 +120,12 @@ public final class AppIconOverrides {
             Uri uri) {
         String oldUri = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getString(iconKey(component, user), null);
-        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-                .putString(iconKey(component, user), uri.toString()).apply();
+        SharedPreferences prefs = context.getSharedPreferences(
+                PREFS_NAME, Context.MODE_PRIVATE);
+        if (!prefs.edit().putString(iconKey(component, user), uri.toString()).commit()) {
+            Log.e(TAG, "Failed to persist custom app icon");
+            return false;
+        }
         if (oldUri != null && !oldUri.equals(uri.toString())) {
             ICON_CACHE.remove(componentKey(component, user) + ":" + oldUri);
             try {
@@ -133,10 +139,13 @@ public final class AppIconOverrides {
     public static void reset(Context context, ComponentName component, UserHandle user) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         String oldUri = prefs.getString(iconKey(component, user), null);
-        prefs.edit()
+        if (!prefs.edit()
                 .remove(labelKey(component, user))
                 .remove(iconKey(component, user))
-                .apply();
+                .commit()) {
+            Log.e(TAG, "Failed to reset custom app appearance");
+            return;
+        }
         if (oldUri != null) {
             ICON_CACHE.remove(componentKey(component, user) + ":" + oldUri);
             try {
