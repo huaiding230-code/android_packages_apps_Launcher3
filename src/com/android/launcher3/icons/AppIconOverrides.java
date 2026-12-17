@@ -110,26 +110,40 @@ public final class AppIconOverrides {
 
     public static boolean setBuiltInIcon(Context context, ComponentName component, UserHandle user,
             int drawableResId) {
+        Bitmap bitmap = null;
         try {
-            String name = context.getResources().getResourceEntryName(drawableResId);
-            Uri uri = new Uri.Builder().scheme("android.resource")
-                    .authority(context.getPackageName())
-                    .appendPath("drawable").appendPath(name).build();
-            return storeIconUri(context, component, user, uri);
+            android.graphics.drawable.Drawable drawable = context.getDrawable(drawableResId);
+            if (drawable == null) return false;
+            int width = drawable.getIntrinsicWidth() > 0
+                    ? Math.min(drawable.getIntrinsicWidth(), MAX_ICON_DIMENSION) : 192;
+            int height = drawable.getIntrinsicHeight() > 0
+                    ? Math.min(drawable.getIntrinsicHeight(), MAX_ICON_DIMENSION) : 192;
+            bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+            Canvas canvas = new Canvas(bitmap);
+            drawable.setBounds(0, 0, width, height);
+            drawable.draw(canvas);
+
+            String localUri = persistBitmap(context, bitmap);
+            return localUri != null && storeLocalIconUri(context, component, user, localUri);
         } catch (RuntimeException e) {
             Log.w(TAG, "Unable to store built-in icon", e);
             return false;
+        } finally {
+            if (bitmap != null) bitmap.recycle();
         }
     }
 
     private static boolean storeIconUri(Context context, ComponentName component, UserHandle user,
             Uri sourceUri) {
+        String localUri = persistIconUri(context, sourceUri);
+        return localUri != null && storeLocalIconUri(context, component, user, localUri);
+    }
+
+    private static boolean storeLocalIconUri(Context context, ComponentName component,
+            UserHandle user, String localUri) {
         SharedPreferences prefs = context.getSharedPreferences(
                 PREFS_NAME, Context.MODE_PRIVATE);
         String oldUri = prefs.getString(iconKey(component, user), null);
-
-        String localUri = persistIconUri(context, sourceUri);
-        if (localUri == null) return false;
 
         if (!prefs.edit().putString(iconKey(component, user), localUri).commit()) {
             deleteStoredIcon(context, localUri);
