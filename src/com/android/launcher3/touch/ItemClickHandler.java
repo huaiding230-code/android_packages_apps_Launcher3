@@ -32,9 +32,11 @@ import android.app.AlertDialog;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
+import android.content.pm.LauncherActivityInfo;
 import android.content.pm.LauncherApps;
 import android.content.pm.PackageInstaller.SessionInfo;
 import android.os.Process;
+import android.os.UserHandle;
 import android.os.Trace;
 import android.text.TextUtils;
 import android.util.Log;
@@ -76,6 +78,7 @@ import com.android.launcher3.widget.WidgetAddFlowHandler;
 import com.android.launcher3.widget.WidgetManagerHelper;
 
 import java.util.Collections;
+import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
@@ -396,32 +399,8 @@ public class ItemClickHandler {
                         Process.myUserHandle());
             } else if (itemInfoWithIcon.itemType
                     == LauncherSettings.Favorites.ITEM_TYPE_PRIVATE_SPACE_INSTALL_APP_BUTTON) {
-                // Launch the app market inside Private Space through the platform IntentSender.
-                // A regular market:// intent would be resolved in the main user instead.
-                try {
-                    android.os.UserHandle privateUser = launcher.getAppsView()
-                            .getPrivateProfileManager().getProfileUser();
-                    android.content.pm.LauncherApps launcherApps =
-                            launcher.getSystemService(android.content.pm.LauncherApps.class);
-                    android.content.IntentSender marketIntentSender = privateUser == null
-                            || launcherApps == null ? null
-                            : launcherApps.getAppMarketActivityIntent(
-                                    BuildConfig.APPLICATION_ID, privateUser);
-                    if (marketIntentSender == null) {
-                        Toast.makeText(launcher, R.string.activity_not_available,
-                                Toast.LENGTH_SHORT).show();
-                        return;
-                    }
-                    launcher.startIntentSender(marketIntentSender, null, 0, 0, 0);
-                    launcher.getStatsLogManager().logger().log(
-                            LAUNCHER_PRIVATE_SPACE_INSTALL_APP_BUTTON_TAP);
-                    return;
-                } catch (Exception e) {
-                    Log.e(TAG, "Unable to open app market in Private Space", e);
-                    Toast.makeText(launcher, R.string.activity_not_available,
-                            Toast.LENGTH_SHORT).show();
-                    return;
-                }
+                showPrivateSpaceInstallOptions(launcher);
+                return;
             }
         }
         if (intent == null) {
@@ -459,6 +438,82 @@ public class ItemClickHandler {
             launcher.startActivitySafelyAuth(v, intent, item);
         } else {
             launcher.startActivitySafely(v, intent, item);
+        }
+    }
+
+    private static void showPrivateSpaceInstallOptions(Launcher launcher) {
+        UserHandle privateUser = launcher.getAppsView()
+                .getPrivateProfileManager().getProfileUser();
+        if (privateUser == null) {
+            Toast.makeText(launcher, R.string.activity_not_available, Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        new AlertDialog.Builder(launcher)
+                .setTitle(R.string.ps_add_button_label)
+                .setItems(new CharSequence[] {
+                        launcher.getString(R.string.private_space_install_apps),
+                        launcher.getString(R.string.private_space_install_from_storage)
+                }, (dialog, which) -> {
+                    if (which == 0) {
+                        launchPrivateSpaceAppMarket(launcher, privateUser);
+                    } else if (which == 1) {
+                        launchPrivateSpaceStorage(launcher, privateUser);
+                    }
+                })
+                .show();
+    }
+
+    private static void launchPrivateSpaceAppMarket(Launcher launcher, UserHandle privateUser) {
+        try {
+            LauncherApps launcherApps = launcher.getSystemService(LauncherApps.class);
+            android.content.IntentSender marketIntentSender = launcherApps == null ? null
+                    : launcherApps.getAppMarketActivityIntent(
+                            BuildConfig.APPLICATION_ID, privateUser);
+            if (marketIntentSender == null) {
+                Toast.makeText(launcher, R.string.activity_not_available,
+                        Toast.LENGTH_SHORT).show();
+                return;
+            }
+            launcher.startIntentSender(marketIntentSender, null, 0, 0, 0);
+            launcher.getStatsLogManager().logger().log(
+                    LAUNCHER_PRIVATE_SPACE_INSTALL_APP_BUTTON_TAP);
+        } catch (Exception e) {
+            Log.e(TAG, "Unable to open app market in Private Space", e);
+            Toast.makeText(launcher, R.string.activity_not_available,
+                    Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private static void launchPrivateSpaceStorage(Launcher launcher, UserHandle privateUser) {
+        try {
+            LauncherApps launcherApps = launcher.getSystemService(LauncherApps.class);
+            if (launcherApps == null) {
+                throw new IllegalStateException("LauncherApps service unavailable");
+            }
+
+            // Start DocumentsUI as the Private Space user. APK files opened there are handed
+            // to PackageInstaller running in that same user, not installed in the main profile.
+            String[] fileManagerPackages = {
+                    "com.android.documentsui",
+                    "com.google.android.documentsui"
+            };
+            for (String packageName : fileManagerPackages) {
+                List<LauncherActivityInfo> activities =
+                        launcherApps.getActivityList(packageName, privateUser);
+                if (!activities.isEmpty()) {
+                    launcherApps.startMainActivity(
+                            activities.get(0).getComponentName(), privateUser, null, null);
+                    return;
+                }
+            }
+
+            Toast.makeText(launcher, R.string.activity_not_available,
+                    Toast.LENGTH_SHORT).show();
+        } catch (Exception e) {
+            Log.e(TAG, "Unable to open Private Space storage", e);
+            Toast.makeText(launcher, R.string.activity_not_available,
+                    Toast.LENGTH_SHORT).show();
         }
     }
 
