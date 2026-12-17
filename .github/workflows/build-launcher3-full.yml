@@ -279,6 +279,9 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
 
+          def lines(*items):
+              return "\n".join(items) + "\n"
+
           def patch_file(path, patches):
               file = Path(path)
               text = file.read_text()
@@ -292,53 +295,28 @@ jobs:
           base = "platform_frameworks_libs/frameworks_libs_systemui/iconloaderlib/src/com/android/launcher3/icons/cache/BaseIconCache.kt"
           patch_file(base, [
               (
-                  """import com.android.launcher3.Flags
-          """,
-                  """import com.android.launcher3.BuildConfig
-          import com.android.launcher3.Flags
-          """,
+                  lines('import com.android.launcher3.Flags'),
+                  lines('import com.android.launcher3.BuildConfig', 'import com.android.launcher3.Flags'),
                   "BuildConfig import",
               ),
               (
-                  """            iconDb.clear()
-                      iconDb.close()
-                      iconDb = createIconDb(iconPixelSize)""",
-                  """            if (BuildConfig.ICON_CACHE_DATABASE_ENABLED) {
-                          iconDb.clear()
-                          iconDb.close()
-                          iconDb = createIconDb(iconPixelSize)
-                      }""",
+                  lines('            iconDb.clear()', '            iconDb.close()', '            iconDb = createIconDb(iconPixelSize)'),
+                  lines('            if (BuildConfig.ICON_CACHE_DATABASE_ENABLED) {', '                iconDb.clear()', '                iconDb.close()', '                iconDb = createIconDb(iconPixelSize)', '            }'),
                   "icon parameter reset",
               ),
               (
-                  """        iconDb.delete(
-                      "$COLUMN_COMPONENT LIKE ? AND $COLUMN_USER = ?",
-                      arrayOf("$packageName/%", getSerialNumberForUser(user).toString()),
-                  )""",
-                  """        if (BuildConfig.ICON_CACHE_DATABASE_ENABLED) {
-                          iconDb.delete(
-                              "$COLUMN_COMPONENT LIKE ? AND $COLUMN_USER = ?",
-                              arrayOf("$packageName/%", getSerialNumberForUser(user).toString()),
-                          )
-                      }""",
+                  lines('        iconDb.delete(', '            "$COLUMN_COMPONENT LIKE ? AND $COLUMN_USER = ?",', '            arrayOf("$packageName/%", getSerialNumberForUser(user).toString()),', '        )'),
+                  lines('        if (BuildConfig.ICON_CACHE_DATABASE_ENABLED) {', '            iconDb.delete(', '                "$COLUMN_COMPONENT LIKE ? AND $COLUMN_USER = ?",', '                arrayOf("$packageName/%", getSerialNumberForUser(user).toString()),', '            )', '        }'),
                   "package removal",
               ),
               (
-                  """    ): Boolean {
-                      Trace.beginSection("loadIconIndividually")""",
-                  """    ): Boolean {
-                      if (!BuildConfig.ICON_CACHE_DATABASE_ENABLED) return false
-                      Trace.beginSection("loadIconIndividually")""",
+                  lines('    ): Boolean {', '        Trace.beginSection("loadIconIndividually")'),
+                  lines('    ): Boolean {', '        if (!BuildConfig.ICON_CACHE_DATABASE_ENABLED) return false', '        Trace.beginSection("loadIconIndividually")'),
                   "database lookup",
               ),
               (
-                  """        freshnessId: PersistedItemState,
-                  ) {
-                      val values = ContentValues()""",
-                  """        freshnessId: PersistedItemState,
-                  ) {
-                      if (!BuildConfig.ICON_CACHE_DATABASE_ENABLED) return
-                      val values = ContentValues()""",
+                  lines('        freshnessId: PersistedItemState,', '    ) {', '        val values = ContentValues()'),
+                  lines('        freshnessId: PersistedItemState,', '    ) {', '        if (!BuildConfig.ICON_CACHE_DATABASE_ENABLED) return', '        val values = ContentValues()'),
                   "database write",
               ),
           ])
@@ -346,31 +324,18 @@ jobs:
           handler = "platform_frameworks_libs/frameworks_libs_systemui/iconloaderlib/src/com/android/launcher3/icons/cache/IconCacheUpdateHandler.kt"
           patch_file(handler, [
               (
-                  """import com.android.launcher3.util.ComponentKey
-          """,
-                  """import com.android.launcher3.BuildConfig
-          import com.android.launcher3.util.ComponentKey
-          """,
+                  lines('import com.android.launcher3.util.ComponentKey'),
+                  lines('import com.android.launcher3.BuildConfig', 'import com.android.launcher3.util.ComponentKey'),
                   "update-handler BuildConfig import",
               ),
               (
-                  """        onUpdateCallback: OnUpdateCallback,
-                  ) {
-                      // Filter the list per user""",
-                  """        onUpdateCallback: OnUpdateCallback,
-                  ) {
-                      if (!BuildConfig.ICON_CACHE_DATABASE_ENABLED) return
-
-                      // Filter the list per user""",
+                  lines('        onUpdateCallback: OnUpdateCallback,', '    ) {', '        // Filter the list per user'),
+                  lines('        onUpdateCallback: OnUpdateCallback,', '    ) {', '        if (!BuildConfig.ICON_CACHE_DATABASE_ENABLED) return', '', '        // Filter the list per user'),
                   "update handler database scan",
               ),
               (
-                  """    fun finish() {
-                          // Ignore any application info entries which are already correct""",
-                  """    fun finish() {
-                          if (!BuildConfig.ICON_CACHE_DATABASE_ENABLED) return
-
-                          // Ignore any application info entries which are already correct""",
+                  lines('    fun finish() {', '        // Ignore any application info entries which are already correct'),
+                  lines('    fun finish() {', '        if (!BuildConfig.ICON_CACHE_DATABASE_ENABLED) return', '', '        // Ignore any application info entries which are already correct'),
                   "update handler database cleanup",
               ),
           ])
