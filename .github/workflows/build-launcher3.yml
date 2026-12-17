@@ -1,9 +1,7 @@
-name: Build Launcher3 APKs (minimal)
+name: Build Launcher3 AOSP test APKs (manual)
 
 on:
-  push:
-    branches:
-      - lineage-24.0
+  workflow_dispatch:
 
 permissions:
   contents: read
