@@ -97,22 +97,35 @@ public final class AppIconOverrides {
             Log.w(TAG, "Unable to persist custom icon permission", e);
             return false;
         }
+        return storeIconUri(context, component, user, uri);
+    }
 
+    public static boolean setBuiltInIcon(Context context, ComponentName component, UserHandle user,
+            int drawableResId) {
+        try {
+            String name = context.getResources().getResourceEntryName(drawableResId);
+            Uri uri = new Uri.Builder().scheme("android.resource")
+                    .authority(context.getPackageName())
+                    .appendPath("drawable").appendPath(name).build();
+            return storeIconUri(context, component, user, uri);
+        } catch (RuntimeException e) {
+            Log.w(TAG, "Unable to store built-in icon", e);
+            return false;
+        }
+    }
+
+    private static boolean storeIconUri(Context context, ComponentName component, UserHandle user,
+            Uri uri) {
         String oldUri = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
                 .getString(iconKey(component, user), null);
         context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE).edit()
-                .putString(iconKey(component, user), uri.toString())
-                .apply();
-        if (oldUri != null) {
+                .putString(iconKey(component, user), uri.toString()).apply();
+        if (oldUri != null && !oldUri.equals(uri.toString())) {
             ICON_CACHE.remove(componentKey(component, user) + ":" + oldUri);
-            if (!oldUri.equals(uri.toString())) {
-                try {
-                    context.getContentResolver().releasePersistableUriPermission(
-                            Uri.parse(oldUri), Intent.FLAG_GRANT_READ_URI_PERMISSION);
-                } catch (SecurityException ignored) {
-                    // The provider may already have revoked the grant.
-                }
-            }
+            try {
+                context.getContentResolver().releasePersistableUriPermission(
+                        Uri.parse(oldUri), Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (SecurityException ignored) { }
         }
         return true;
     }
@@ -182,6 +195,30 @@ public final class AppIconOverrides {
     }
 
     private static Bitmap decodeIcon(Context context, Uri uri) {
+        if ("android.resource".equals(uri.getScheme())
+                && context.getPackageName().equals(uri.getAuthority())) {
+            try {
+                java.util.List<String> segments = uri.getPathSegments();
+                if (segments.size() != 2) return null;
+                int id = context.getResources().getIdentifier(
+                        segments.get(1), segments.get(0), context.getPackageName());
+                if (id == 0) return null;
+                android.graphics.drawable.Drawable drawable = context.getDrawable(id);
+                if (drawable == null) return null;
+                int width = drawable.getIntrinsicWidth() > 0
+                        ? Math.min(drawable.getIntrinsicWidth(), MAX_ICON_DIMENSION) : 192;
+                int height = drawable.getIntrinsicHeight() > 0
+                        ? Math.min(drawable.getIntrinsicHeight(), MAX_ICON_DIMENSION) : 192;
+                Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+                android.graphics.Canvas canvas = new android.graphics.Canvas(bitmap);
+                drawable.setBounds(0, 0, width, height);
+                drawable.draw(canvas);
+                return bitmap;
+            } catch (RuntimeException e) {
+                Log.w(TAG, "Unable to decode built-in icon", e);
+                return null;
+            }
+        }
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         try (InputStream stream = context.getContentResolver().openInputStream(uri)) {
