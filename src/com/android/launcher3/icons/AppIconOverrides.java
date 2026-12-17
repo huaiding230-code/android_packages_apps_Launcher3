@@ -430,7 +430,7 @@ public final class AppIconOverrides {
     private static File getPrivateIconFile(Context context, Uri uri) {
         String fileName = uri.getLastPathSegment();
         if (TextUtils.isEmpty(fileName)
-                || !fileName.matches("[0-9a-fA-F-]{36}\\\\.img")) {
+                || !fileName.matches("[0-9a-fA-F-]{36}\\.img")) {
             return null;
         }
         File directory = new File(context.getFilesDir(), "app_icon_overrides");
