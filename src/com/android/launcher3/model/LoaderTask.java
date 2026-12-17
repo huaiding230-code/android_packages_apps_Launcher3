@@ -711,8 +711,12 @@ public class LoaderTask implements Runnable {
                     }
                 }
             }
-            allAppsItemRequestInfos.forEach(iconRequestInfo ->
-                    mBgAllAppsList.updateSectionName(iconRequestInfo.itemInfo));
+            allAppsItemRequestInfos.forEach(iconRequestInfo -> {
+                AppInfo appInfo = iconRequestInfo.itemInfo;
+                // Apply saved per-app icon and label overrides after bulk cache/DB loading.
+                AppIconOverrides.apply(mContext, appInfo);
+                mBgAllAppsList.updateSectionName(appInfo);
+            });
         } finally {
             Trace.endSection();
         }
