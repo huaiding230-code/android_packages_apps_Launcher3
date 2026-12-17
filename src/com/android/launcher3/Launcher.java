@@ -2092,6 +2092,12 @@ public class Launcher extends StatefulActivity<LauncherState>
      */
     public void bindInflatedItems(
             List<Pair<ItemInfo, View>> shortcuts, @Nullable AnimatorSet boundAnim) {
+        // The standalone launcher refreshes icons in place. The stock new-app bounce animation
+        // makes settings changes look like repeated icon jumps, so keep standalone bindings static.
+        if (!"com.android.launcher3".equals(getPackageName())) {
+            boundAnim = null;
+        }
+
         // Get the list of added items and intersect them with the set of items here
         Workspace<?> workspace = mWorkspace;
         int newItemsScreenId = -1;
