@@ -253,7 +253,7 @@ public final class AppIconEditor {
         scroll.addView(grid, new ScrollView.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         content.addView(scroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(420, launcher)));
         sIconPickerDialog = new AlertDialog.Builder(launcher)
                 .setTitle(R.string.edit_app_icon_library)
                 .setView(content)
