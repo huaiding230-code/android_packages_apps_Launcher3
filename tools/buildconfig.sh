@@ -69,6 +69,7 @@ public final class BuildConfig {
     public static final boolean QSB_ON_FIRST_SCREEN = ${overrides[QSB_ON_FIRST_SCREEN]:-false};
     public static final boolean IS_DEBUG_DEVICE = ${overrides[IS_DEBUG_DEVICE]:-false};
     public static final boolean WIDGETS_ENABLED = ${overrides[WIDGETS_ENABLED]:-true};
+    public static final boolean ICON_CACHE_DATABASE_ENABLED = ${overrides[ICON_CACHE_DATABASE_ENABLED]:-true};
     public static final boolean NOTIFICATION_DOTS_ENABLED = ${overrides[NOTIFICATION_DOTS_ENABLED]:-true};
 }
 "

@@ -33,6 +33,7 @@ import android.util.Log
 import android.util.SparseArray
 import androidx.annotation.AnyThread
 import androidx.annotation.VisibleForTesting
+import com.android.launcher3.BuildConfig
 import com.android.launcher3.Flags
 import com.android.launcher3.InvariantDeviceProfile
 import com.android.launcher3.LauncherSettings.Favorites
@@ -456,6 +457,17 @@ constructor(
         sectionKey: BulkLookupKey,
         filteredList: List<IconRequestInfo<T>>,
     ) {
+        if (!BuildConfig.ICON_CACHE_DATABASE_ENABLED) {
+            filteredList.forEach { request ->
+                getTitleAndIcon(
+                    request.itemInfo,
+                    request.launcherActivityInfo,
+                    sectionKey.lookupFlag,
+                )
+            }
+            return
+        }
+
         val duplicateIconRequestsMap = filteredList.groupBy { it.itemInfo.targetComponent!! }
         Trace.beginSection("loadIconSubsectionWithDatabase")
         try {

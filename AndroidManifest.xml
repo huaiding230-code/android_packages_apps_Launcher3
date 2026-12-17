@@ -56,7 +56,6 @@
         -->
         <activity
             android:name="com.android.launcher3.Launcher"
-            android:hardwareAccelerated="false"
             android:launchMode="singleTask"
             android:clearTaskOnLaunch="true"
             android:stateNotNeeded="true"

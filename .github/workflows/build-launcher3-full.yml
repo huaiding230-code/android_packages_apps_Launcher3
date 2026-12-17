@@ -10,6 +10,7 @@ on:
       - res/**
       - AndroidManifest*.xml
       - proguard.flags
+      - tools/buildconfig.sh
   workflow_dispatch:
 
 permissions:
@@ -74,6 +75,7 @@ jobs:
           cp "$SOURCE/AndroidManifest.xml" AndroidManifest.xml
           cp "$SOURCE/AndroidManifest-common.xml" AndroidManifest-common.xml
           cp "$SOURCE/proguard.flags" proguard.flags
+          cp "$SOURCE/tools/buildconfig.sh" tools/buildconfig.sh
 
           # Use the no-op picker binding and drop widget-only startup dependencies.
           python3 - <<'PY'
@@ -269,8 +271,70 @@ jobs:
           PY
 
           # Disable widgets in the launcher model and long-press menu.
-          bash tools/buildconfig.sh --pkg com.android.launcher3 --appId com.android.launcher3.standalone -d WIDGETS_ENABLED > generated-src/com/android/launcher3/BuildConfig.java
+          bash tools/buildconfig.sh --pkg com.android.launcher3 --appId com.android.launcher3.standalone -d WIDGETS_ENABLED -d ICON_CACHE_DATABASE_ENABLED > generated-src/com/android/launcher3/BuildConfig.java
           grep -q 'WIDGETS_ENABLED = false' generated-src/com/android/launcher3/BuildConfig.java
+          grep -q 'ICON_CACHE_DATABASE_ENABLED = false' generated-src/com/android/launcher3/BuildConfig.java
+
+          # Standalone keeps only the in-memory icon cache; app icons come from Android APIs.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          base = Path("platform_frameworks_libs/frameworks_libs_systemui/iconloaderlib/src/com/android/launcher3/icons/cache/BaseIconCache.kt")
+          source = base.read_text()
+
+          def replace_once(old, new, label):
+              global source
+              count = source.count(old)
+              if count != 1:
+                  raise SystemExit(f"BaseIconCache {label}: expected one match, got {count}")
+              source = source.replace(old, new, 1)
+
+          replace_once(
+              "import com.android.launcher3.Flags\\n",
+              "import com.android.launcher3.BuildConfig\\nimport com.android.launcher3.Flags\\n",
+              "BuildConfig import",
+          )
+          replace_once(
+              "            iconDb.clear()\\n            iconDb.close()\\n            iconDb = createIconDb(iconPixelSize)",
+              "            if (BuildConfig.ICON_CACHE_DATABASE_ENABLED) {\\n                iconDb.clear()\\n                iconDb.close()\\n                iconDb = createIconDb(iconPixelSize)\\n            }",
+              "icon parameter reset",
+          )
+          replace_once(
+              "        iconDb.delete(\\n            \\\"$COLUMN_COMPONENT LIKE ? AND $COLUMN_USER = ?\\\",\\n            arrayOf(\\\"$packageName/%\\\", getSerialNumberForUser(user).toString()),\\n        )",
+              "        if (BuildConfig.ICON_CACHE_DATABASE_ENABLED) {\\n            iconDb.delete(\\n                \\\"$COLUMN_COMPONENT LIKE ? AND $COLUMN_USER = ?\\\",\\n                arrayOf(\\\"$packageName/%\\\", getSerialNumberForUser(user).toString()),\\n            )\\n        }",
+              "package removal",
+          )
+          replace_once(
+              "    ): Boolean {\\n        Trace.beginSection(\\\"loadIconIndividually\\\")",
+              "    ): Boolean {\\n        if (!BuildConfig.ICON_CACHE_DATABASE_ENABLED) return false\\n        Trace.beginSection(\\\"loadIconIndividually\\\")",
+              "database lookup",
+          )
+          replace_once(
+              "        freshnessId: PersistedItemState,\\n    ) {\\n        val values = ContentValues()",
+              "        freshnessId: PersistedItemState,\\n    ) {\\n        if (!BuildConfig.ICON_CACHE_DATABASE_ENABLED) return\\n        val values = ContentValues()",
+              "database write",
+          )
+          base.write_text(source)
+
+          handler = Path("platform_frameworks_libs/frameworks_libs_systemui/iconloaderlib/src/com/android/launcher3/icons/cache/IconCacheUpdateHandler.kt")
+          source = handler.read_text()
+          replace_once(
+              "import com.android.launcher3.util.ComponentKey\\n",
+              "import com.android.launcher3.BuildConfig\\nimport com.android.launcher3.util.ComponentKey\\n",
+              "update-handler BuildConfig import",
+          )
+          replace_once(
+              "        onUpdateCallback: OnUpdateCallback,\\n    ) {\\n        // Filter the list per user",
+              "        onUpdateCallback: OnUpdateCallback,\\n    ) {\\n        if (!BuildConfig.ICON_CACHE_DATABASE_ENABLED) return\\n\\n        // Filter the list per user",
+              "update handler database scan",
+          )
+          replace_once(
+              "    fun finish() {\\n        // Ignore any application info entries which are already correct",
+              "    fun finish() {\\n        if (!BuildConfig.ICON_CACHE_DATABASE_ENABLED) return\\n\\n        // Ignore any application info entries which are already correct",
+              "update handler database cleanup",
+          )
+          handler.write_text(source)
+          PY
 
           # Merge AOSP common and Launcher3 manifests, excluding all widget entry points.
           mkdir -p standalone
