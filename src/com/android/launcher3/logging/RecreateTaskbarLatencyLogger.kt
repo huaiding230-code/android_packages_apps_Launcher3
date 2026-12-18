@@ -18,6 +18,7 @@ package com.android.launcher3.logging
 
 import android.os.SystemClock
 import com.android.launcher3.Alarm
+import com.android.launcher3.OnAlarmListener
 import com.android.launcher3.logging.StatsLogManager.LauncherLatencyEvent.LAUNCHER_LATENCY_RECREATE_TASKBAR
 import com.android.launcher3.util.Executors.getTaskbarUiThread
 import com.android.launcher3.util.Preconditions
