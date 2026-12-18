@@ -71,7 +71,6 @@
     <string name="pref_sleep_gesture_admin_explanation">This permission is used only for the double-tap-to-sleep gesture. It does not start a background service.</string>
 
     <!-- Private Space install options -->
-    <string name="private_space_install_apps">Install apps</string>
     <string name="private_space_install_from_storage">Install from storage</string>
 
     <!-- Trust apps -->

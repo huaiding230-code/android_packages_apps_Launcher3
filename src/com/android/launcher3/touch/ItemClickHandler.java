@@ -18,7 +18,6 @@ package com.android.launcher3.touch;
 import static com.android.launcher3.LauncherConstants.ActivityCodes.REQUEST_BIND_PENDING_APPWIDGET;
 import static com.android.launcher3.LauncherConstants.ActivityCodes.REQUEST_RECONFIGURE_APPWIDGET;
 import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_FOLDER_OPEN;
-import static com.android.launcher3.logging.StatsLogManager.LauncherEvent.LAUNCHER_PRIVATE_SPACE_INSTALL_APP_BUTTON_TAP;
 import static com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_DISABLED_BY_PUBLISHER;
 import static com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_DISABLED_FILE_SYSTEM_NOT_READY;
 import static com.android.launcher3.model.data.ItemInfoWithIcon.FLAG_DISABLED_LOCKED_USER;
@@ -399,7 +398,14 @@ public class ItemClickHandler {
                         Process.myUserHandle());
             } else if (itemInfoWithIcon.itemType
                     == LauncherSettings.Favorites.ITEM_TYPE_PRIVATE_SPACE_INSTALL_APP_BUTTON) {
-                showPrivateSpaceInstallOptions(launcher);
+                UserHandle privateUser = launcher.getAppsView()
+                        .getPrivateProfileManager().getProfileUser();
+                if (privateUser == null) {
+                    Toast.makeText(launcher, R.string.activity_not_available,
+                            Toast.LENGTH_SHORT).show();
+                } else {
+                    launchPrivateSpaceStorage(launcher, privateUser);
+                }
                 return;
             }
         }
@@ -438,50 +444,6 @@ public class ItemClickHandler {
             launcher.startActivitySafelyAuth(v, intent, item);
         } else {
             launcher.startActivitySafely(v, intent, item);
-        }
-    }
-
-    private static void showPrivateSpaceInstallOptions(Launcher launcher) {
-        UserHandle privateUser = launcher.getAppsView()
-                .getPrivateProfileManager().getProfileUser();
-        if (privateUser == null) {
-            Toast.makeText(launcher, R.string.activity_not_available, Toast.LENGTH_SHORT).show();
-            return;
-        }
-
-        new AlertDialog.Builder(launcher)
-                .setTitle(R.string.ps_add_button_label)
-                .setItems(new CharSequence[] {
-                        launcher.getString(R.string.private_space_install_apps),
-                        launcher.getString(R.string.private_space_install_from_storage)
-                }, (dialog, which) -> {
-                    if (which == 0) {
-                        launchPrivateSpaceAppMarket(launcher, privateUser);
-                    } else if (which == 1) {
-                        launchPrivateSpaceStorage(launcher, privateUser);
-                    }
-                })
-                .show();
-    }
-
-    private static void launchPrivateSpaceAppMarket(Launcher launcher, UserHandle privateUser) {
-        try {
-            LauncherApps launcherApps = launcher.getSystemService(LauncherApps.class);
-            android.content.IntentSender marketIntentSender = launcherApps == null ? null
-                    : launcherApps.getAppMarketActivityIntent(
-                            BuildConfig.APPLICATION_ID, privateUser);
-            if (marketIntentSender == null) {
-                Toast.makeText(launcher, R.string.activity_not_available,
-                        Toast.LENGTH_SHORT).show();
-                return;
-            }
-            launcher.startIntentSender(marketIntentSender, null, 0, 0, 0);
-            launcher.getStatsLogManager().logger().log(
-                    LAUNCHER_PRIVATE_SPACE_INSTALL_APP_BUTTON_TAP);
-        } catch (Exception e) {
-            Log.e(TAG, "Unable to open app market in Private Space", e);
-            Toast.makeText(launcher, R.string.activity_not_available,
-                    Toast.LENGTH_SHORT).show();
         }
     }
 
