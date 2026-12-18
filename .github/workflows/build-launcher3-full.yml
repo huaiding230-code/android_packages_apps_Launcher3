@@ -80,6 +80,7 @@ jobs:
           # Use the no-op picker binding and drop widget-only startup dependencies.
           python3 - <<'PY'
           from pathlib import Path
+          import os
           import shutil
 
           module = Path("src/com/android/launcher3/dagger/LauncherAppModule.kt")
@@ -281,6 +282,19 @@ jobs:
           if text.count(old) != 1:
               raise SystemExit("Could not locate the standalone applicationId setting")
           text = text.replace(old, new)
+
+          # Version every build so in-place updates are ordered and identifiable.
+          run_number = int(os.environ.get("GITHUB_RUN_NUMBER", "1"))
+          version_code = 100000 + run_number
+          old_version = '        versionCode 1\n        versionName "17.0"\n'
+          new_version = (
+              f'        versionCode {version_code}\n'
+              f'        versionName "17.0-r{run_number}"\n'
+          )
+          if text.count(old_version) != 1:
+              raise SystemExit("Could not locate the base app version settings")
+          text = text.replace(old_version, new_version)
+
           old_min_sdk = "        minSdk 31\n"
           if text.count(old_min_sdk) != 1:
               raise SystemExit("Could not locate the minimum SDK setting")
@@ -454,7 +468,12 @@ jobs:
           cp "$APK" "$GITHUB_WORKSPACE/dist/Launcher3-Standalone.apk"
 
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose "$GITHUB_WORKSPACE/dist/Launcher3-Standalone.apk"
-          "$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$GITHUB_WORKSPACE/dist/Launcher3-Standalone.apk" | grep -q "package: name='com.android.launcher3.standalone'"
+          BADGING="$("$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$GITHUB_WORKSPACE/dist/Launcher3-Standalone.apk")"
+          EXPECTED_VERSION_CODE="$((100000 + GITHUB_RUN_NUMBER))"
+          echo "$BADGING" | grep -q "package: name='com.android.launcher3.standalone'"
+          echo "$BADGING" | grep -q "versionCode='$EXPECTED_VERSION_CODE'"
+          echo "$BADGING" | grep -q "versionName='17.0-r${GITHUB_RUN_NUMBER}-release'"
+          printf '%s\n' "$BADGING" | head -n 1
           sha256sum "$GITHUB_WORKSPACE/dist/Launcher3-Standalone.apk" | tee "$GITHUB_WORKSPACE/dist/SHA256SUMS.txt"
 
       - name: Upload standalone APK
