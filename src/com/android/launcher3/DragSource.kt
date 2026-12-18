@@ -22,8 +22,8 @@ import com.android.launcher3.DropTarget.DragObject
 /** Interface defining an object that can originate a drag. */
 interface DragSource {
     /**
-     * A callback made back to the source after an item from this source has been dropped on a
-     * DropTarget.
+     * A callback made back to the source after a drag is completed. The target is null when the
+     * drag is cancelled without a drop target.
      */
-    fun onDropCompleted(target: View, dragObject: DragObject, success: Boolean)
+    fun onDropCompleted(target: View?, dragObject: DragObject, success: Boolean)
 }
