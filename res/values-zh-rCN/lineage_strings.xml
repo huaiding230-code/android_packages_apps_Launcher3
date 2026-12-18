@@ -40,7 +40,6 @@
     <string name="msg_minus_one_on_right">当您从主屏幕向左滑动时</string>
     <string name="pref_sleep_gesture_title">双击休眠</string>
     <string name="pref_sleep_gesture_summary">双击主屏幕空白处即可关闭屏幕</string>
-    <string name="private_space_install_from_storage">从存储空间安装</string>
     <string name="trust_apps_manager_name">隐藏和保护应用</string>
     <string name="trust_apps_auth_manager">解锁以管理隐藏和受保护的应用</string>
     <string name="trust_apps_auth_open_app">认证以打开 %1$s</string>
