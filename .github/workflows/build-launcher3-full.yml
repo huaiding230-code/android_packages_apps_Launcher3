@@ -274,6 +274,7 @@ jobs:
           # Keep the app's Java package namespace but give the installable APK its own package ID.
           python3 - <<'PY'
           from pathlib import Path
+          import os
 
           build = Path("build.gradle")
           text = build.read_text()
