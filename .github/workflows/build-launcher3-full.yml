@@ -471,13 +471,13 @@ jobs:
           # Re-sign with all three APK schemes using the same release key used by previous builds.
           SIGNED_APK="$RUNNER_TEMP/Launcher3-Standalone-signed.apk"
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" sign \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
             --ks "$KEYSTORE_PATH" \
             --ks-key-alias "$LAUNCHER9_KEY_ALIAS" \
             --ks-pass env:LAUNCHER9_KEYSTORE_PASSWORD \
             --key-pass env:LAUNCHER9_KEY_PASSWORD \
-            --v1-signing-enabled true \
-            --v2-signing-enabled true \
-            --v3-signing-enabled true \
             --out "$SIGNED_APK" \
             "$GITHUB_WORKSPACE/dist/Launcher3-Standalone.apk"
           mv "$SIGNED_APK" "$GITHUB_WORKSPACE/dist/Launcher3-Standalone.apk"
