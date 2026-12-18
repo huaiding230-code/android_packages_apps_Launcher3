@@ -281,7 +281,7 @@ class HybridHotseatOrganizer(
         fillGapsWithPrediction(true)
     }
 
-    override fun onDropCompleted(target: View?, d: DragObject?, success: Boolean) {
+    override fun onDropCompleted(target: View, d: DragObject, success: Boolean) {
         // Does nothing
     }
 

@@ -100,7 +100,7 @@ constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0
      * We need to override setInsets to prevent InsettableFrameLayout from applying different
      * margins on the pagination.
      */
-    override fun setInsets(insets: Rect?) {}
+    override fun setInsets(insets: Rect) {}
 
     override fun setPauseScroll(pause: Boolean, isTwoPanels: Boolean) =
         pageIndicator.setPauseScroll(pause, isTwoPanels)

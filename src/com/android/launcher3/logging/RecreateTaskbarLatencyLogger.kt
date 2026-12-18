@@ -52,14 +52,18 @@ class RecreateTaskbarLatencyLogger {
         val endTime = SystemClock.elapsedRealtime()
 
         // Set the listener to log the total duration from the original startTime
-        alarm.setOnAlarmListener {
-            statsLogManager
-                .latencyLogger()
-                .withLatency(endTime - startTime)
-                .log(LAUNCHER_LATENCY_RECREATE_TASKBAR)
+        alarm.setOnAlarmListener(
+            object : OnAlarmListener {
+                override fun onAlarm(alarm: Alarm) {
+                    statsLogManager
+                        .latencyLogger()
+                        .withLatency(endTime - startTime)
+                        .log(LAUNCHER_LATENCY_RECREATE_TASKBAR)
 
-            startTime = 0
-        }
+                    startTime = 0
+                }
+            }
+        )
 
         // Cancels previous alarm and restarts the 5ms timer
         alarm.setAlarm(MERGE_DELAY_MS)
