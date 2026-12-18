@@ -182,7 +182,6 @@ import com.android.launcher3.lineage.LineageUtils;
 import com.android.launcher3.logger.LauncherAtom;
 import com.android.launcher3.logger.LauncherAtom.ContainerInfo;
 import com.android.launcher3.logger.LauncherAtom.WorkspaceContainer;
-import com.android.launcher3.logging.FileLog;
 import com.android.launcher3.logging.InstanceId;
 import com.android.launcher3.logging.InstanceIdSequence;
 import com.android.launcher3.logging.StartupLatencyLogger;
@@ -2379,12 +2378,6 @@ public class Launcher extends StatefulActivity<LauncherState>
         mAppsView.getPersonalAppList().dump(prefix, writer);
         if (mAppsView.shouldShowTabs()) {
             mAppsView.getWorkAppList().dump(prefix, writer);
-        }
-
-        try {
-            FileLog.flushAll(writer);
-        } catch (Exception e) {
-            // Ignore
         }
 
         mOverlayManager.dump(prefix, writer);

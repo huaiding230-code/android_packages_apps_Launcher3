@@ -32,7 +32,6 @@ import android.util.Log;
 
 import com.android.launcher3.config.FeatureFlags;
 import com.android.launcher3.graphics.BitmapCreationCheck;
-import com.android.launcher3.logging.FileLog;
 
 import javax.inject.Inject;
 
@@ -48,8 +47,6 @@ public class MainProcessInitializer {
     private static final boolean DEBUG_STRICT_MODE = false;
 
     protected void init(Context context) {
-        FileLog.setDir(context.getApplicationContext().getFilesDir());
-
         if (BitmapCreationCheck.ENABLED) {
             BitmapCreationCheck.startTracking(context);
         }
