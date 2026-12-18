@@ -17,7 +17,6 @@
 package com.android.launcher3.model
 
 import android.app.admin.DevicePolicyManager.ACTION_DEVICE_POLICY_RESOURCE_UPDATED
-import android.content.ComponentName
 import android.content.Context
 import android.content.pm.LauncherApps
 import android.content.pm.LauncherApps.ArchiveCompatibilityParams
@@ -46,7 +45,6 @@ import com.android.launcher3.model.tasks.ShortcutsChangedTask
 import com.android.launcher3.model.tasks.UserAvailabilityChangedTask
 import com.android.launcher3.model.tasks.UserLockStateChangedTask
 import com.android.launcher3.model.tasks.WidgetFeaturesUpdateTask
-import com.android.launcher3.notification.NotificationListener
 import com.android.launcher3.pm.InstallSessionHelper
 import com.android.launcher3.pm.UserCache
 import com.android.launcher3.pm.UserCache.UserChangeEvent
@@ -57,7 +55,6 @@ import com.android.launcher3.util.Executors.MODEL_EXECUTOR
 import com.android.launcher3.util.Executors.UI_HELPER_EXECUTOR
 import com.android.launcher3.util.PackageUserKey
 import com.android.launcher3.util.SettingsCache
-import com.android.launcher3.util.SettingsCache.NOTIFICATION_BADGING_URI
 import com.android.launcher3.util.SettingsCache.PRIVATE_SPACE_HIDE_WHEN_LOCKED_URI
 import com.android.launcher3.util.SimpleBroadcastReceiver
 import com.android.launcher3.util.SimpleBroadcastReceiver.Companion.actionsFilter
@@ -148,17 +145,6 @@ constructor(
                 MAIN_EXECUTOR
             ) {
                 model.rebindCallbacks("private-space-state-changed")
-            }
-        )
-
-        // Notification dots changes
-        lifeCycle.addCloseable(
-            settingsCache.getListenableRef(NOTIFICATION_BADGING_URI).forEach(MAIN_EXECUTOR) {
-                dotsEnabled ->
-                if (dotsEnabled)
-                    NotificationListener.requestRebind(
-                        ComponentName(context, NotificationListener::class.java)
-                    )
             }
         )
 

@@ -317,8 +317,9 @@ jobs:
           PY
 
           # Disable widgets in the launcher model and long-press menu.
-          bash tools/buildconfig.sh --pkg com.android.launcher3 --appId com.android.launcher3.standalone -d WIDGETS_ENABLED > generated-src/com/android/launcher3/BuildConfig.java
+          bash tools/buildconfig.sh --pkg com.android.launcher3 --appId com.android.launcher3.standalone -d WIDGETS_ENABLED -d NOTIFICATION_DOTS_ENABLED > generated-src/com/android/launcher3/BuildConfig.java
           grep -q 'WIDGETS_ENABLED = false' generated-src/com/android/launcher3/BuildConfig.java
+          grep -q 'NOTIFICATION_DOTS_ENABLED = false' generated-src/com/android/launcher3/BuildConfig.java
           grep -q 'ICON_CACHE_DATABASE_ENABLED = true' generated-src/com/android/launcher3/BuildConfig.java
 
           # Merge AOSP common and Launcher3 manifests, excluding all widget entry points.
