@@ -218,6 +218,29 @@ jobs:
           print("Removed unsupported Android featureFlag attributes from 3 Quickstep permissions.")
           PY
 
+          # Preserve #92's default no-op Launcher overlay; Google LauncherClient is not
+          # part of this standalone APK and Minus-One is not required for Quickstep recents.
+          python3 - <<'PY'
+          from pathlib import Path
+          path = Path("quickstep/src/com/android/launcher3/uioverrides/QuickstepLauncher.java")
+          source = path.read_text()
+          old = ("    @Override\n"
+                 "    protected LauncherOverlayManager getDefaultOverlay() {\n"
+                 "        return new OverlayCallbackImpl(this);\n"
+                 "    }")
+          new = ("    @Override\n"
+                 "    protected LauncherOverlayManager getDefaultOverlay() {\n"
+                 "        return super.getDefaultOverlay();\n"
+                 "    }")
+          if source.count(old) != 1:
+              raise SystemExit("QuickstepLauncher overlay override did not match exactly once")
+          path.write_text(source.replace(old, new, 1))
+          overlay_impl = Path("quickstep/src/com/android/launcher3/uioverrides/OverlayCallbackImpl.java")
+          if not overlay_impl.is_file():
+              raise SystemExit("Expected optional LauncherClient overlay implementation is missing")
+          overlay_impl.unlink()
+          PY
+
           # The standalone SDK exposes only public framework resources. Quickstep's
           # all-apps blur and widget-picker color aliases otherwise resolve into the
           # unavailable androidprv color table. Give these three upstream colors app-owned
@@ -435,12 +458,13 @@ jobs:
                   path.rmdir()
           if not all((picker_dir / name).is_file() for name in keep):
               raise SystemExit("Required no-op widget-picker interface files are missing")
-          (picker_dir / "WidgetPickerProgressHandler.kt").write_text(
-              "package com.android.launcher3.widgetpicker\n\n"
-              "interface WidgetPickerProgressHandler {\n"
-              "    fun onProgress(progress: Float) {}\n"
-              "}\n"
-          )
+          for quickstep_widget_activity in (
+              Path("quickstep/src/com/android/launcher3/QuickstepWidgetPickerActivity.kt"),
+              Path("quickstep/src/com/android/launcher3/QuickstepAddItemActivity.kt"),
+          ):
+              if not quickstep_widget_activity.is_file():
+                  raise SystemExit(f"Missing expected no-widget Quickstep source: {quickstep_widget_activity}")
+              quickstep_widget_activity.unlink()
 
           # ModelInitializer otherwise injects CustomWidgetManager even with widgets disabled.
           model = Path("src/com/android/launcher3/model/ModelInitializer.kt")
@@ -471,7 +495,14 @@ jobs:
               del lines[callback_start]
           model.write_text("\n".join(lines) + "\n")
 
-          shutil.rmtree("modules/widgetpicker", ignore_errors=True)
+          widget_module = Path("modules/widgetpicker")
+          cuebar_view_model = widget_module / "src/com/android/launcher3/widgetpicker/ui/ViewModel.kt"
+          if not cuebar_view_model.is_file():
+              raise SystemExit("Cuebar ViewModel contract is missing from widgetpicker module")
+          view_model_source = cuebar_view_model.read_text()
+          shutil.rmtree(widget_module, ignore_errors=True)
+          cuebar_view_model.parent.mkdir(parents=True, exist_ok=True)
+          cuebar_view_model.write_text(view_model_source)
 
           # SettingsLib widgets are not bundled into the standalone APK.
           # Use the existing AndroidX preference fragment and keep the app theme.
@@ -592,7 +623,7 @@ jobs:
           @Retention(RetentionPolicy.RUNTIME)
           @Target(ElementType.TYPE)
           public @interface ProvidesInterface {
-              String action();
+              String action() default "";
               int version();
           }
           EOF
@@ -784,8 +815,12 @@ jobs:
           test -f quickstep/src/com/android/quickstep/TouchInteractionService.kt
           test -f src/com/android/launcher3/popup/AppIconEditor.java
           test -f src/com/android/launcher3/icons/AppIconOverrides.java
-          test -s src/com/android/launcher3/widgetpicker/WidgetPickerProgressHandler.kt
+          test -s modules/widgetpicker/src/com/android/launcher3/widgetpicker/ui/ViewModel.kt
           grep -q 'mPredictionsEnabled' quickstep/src/com/android/launcher3/model/QuickstepModelDelegate.java
+          test ! -f quickstep/src/com/android/launcher3/QuickstepWidgetPickerActivity.kt
+          test ! -f quickstep/src/com/android/launcher3/QuickstepAddItemActivity.kt
+          test ! -f quickstep/src/com/android/launcher3/uioverrides/OverlayCallbackImpl.java
+          grep -q 'return super.getDefaultOverlay();' quickstep/src/com/android/launcher3/uioverrides/QuickstepLauncher.java
           ! grep -q 'QuickstepWidgetPickerActivity' quickstep/AndroidManifest.xml
           ! grep -q 'QuickstepAddItemActivity' quickstep/AndroidManifest.xml
           ! grep -q 'WidgetPickerActivity' standalone/AndroidManifest.xml
