@@ -57,6 +57,7 @@ import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
 
 import com.android.launcher3.Flags;
+import com.android.launcher3.BuildConfig;
 import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherModel;
 import com.android.launcher3.LauncherPrefs;
@@ -335,6 +336,11 @@ public class LoaderTask implements Runnable {
 
         if (!mParams.getLoadNonWorkspaceItems()) {
             logASplit("Skipping remaining items");
+            return;
+        }
+
+        if (isStandaloneLauncher()) {
+            logASplit("Skipping system-owned AllApps, predictions, shortcuts and widgets");
             return;
         }
 
@@ -830,6 +836,10 @@ public class LoaderTask implements Runnable {
     public static boolean isValidProvider(AppWidgetProviderInfo provider) {
         return (provider != null) && (provider.provider != null)
                 && (provider.provider.getPackageName() != null);
+    }
+
+    private static boolean isStandaloneLauncher() {
+        return "com.android.launcher3.standalone".equals(BuildConfig.APPLICATION_ID);
     }
 
     private static void logASplit(String label) {

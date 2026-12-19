@@ -40,6 +40,7 @@ import androidx.annotation.Nullable;
 import androidx.annotation.VisibleForTesting;
 import androidx.annotation.WorkerThread;
 
+import com.android.launcher3.BuildConfig;
 import com.android.launcher3.ConstantItem;
 import com.android.launcher3.InvariantDeviceProfile;
 import com.android.launcher3.LauncherPrefs;
@@ -98,17 +99,21 @@ public class QuickstepModelDelegate extends ModelDelegate {
         mIDP = idp;
         mItemParserFactory = itemParserFactory;
 
+        mActive = !"com.android.launcher3.standalone".equals(BuildConfig.APPLICATION_ID);
         mAppEventProducer = new AppEventProducer(context, this::onAppTargetEvent);
-        StatsLogCompatManager.LOGS_CONSUMER.add(mAppEventProducer);
+        if (mActive) {
+            StatsLogCompatManager.LOGS_CONSUMER.add(mAppEventProducer);
+        }
 
         // Only register for launcher snapshot logging if this is the primary ModelDelegate
         // instance, as there will be additional instances that may be destroyed at any time.
-        mStatsManager = TextUtils.isEmpty(dbFileName)
+        mStatsManager = !mActive || TextUtils.isEmpty(dbFileName)
                 ? null : context.getSystemService(StatsManager.class);
     }
 
     @Override
     public void loadAndAddExtraModelItems(@NonNull IntSparseArrayMap<ItemInfo> outLoadedItems) {
+        if (!mActive) return;
         loadAndBindPredictedItems(
                 mIDP.numDatabaseHotseatIcons, mHotseatPredictionState, outLoadedItems);
         loadAndBindPredictedItems(mIDP.numDatabaseAllAppsColumns, mAllPredictionAppsState,
@@ -127,6 +132,7 @@ public class QuickstepModelDelegate extends ModelDelegate {
     @WorkerThread
     @Override
     public void workspaceLoadComplete() {
+        if (!mActive) return;
         super.workspaceLoadComplete();
         // Initialize ContextualSearchStateManager.
         ContextualSearchStateManager.INSTANCE.get(mContext);
@@ -136,6 +142,7 @@ public class QuickstepModelDelegate extends ModelDelegate {
     @Override
     @WorkerThread
     public void modelLoadComplete() {
+        if (!mActive) return;
         super.modelLoadComplete();
 
         // Log snapshot of the model
@@ -233,6 +240,7 @@ public class QuickstepModelDelegate extends ModelDelegate {
 
     @Override
     public void validateData() {
+        if (!mActive) return;
         super.validateData();
         mAllPredictionAppsState.requestPredictionUpdate();
     }
@@ -241,8 +249,10 @@ public class QuickstepModelDelegate extends ModelDelegate {
     @Override
     public void destroy() {
         super.destroy();
+        if (mActive) {
+            StatsLogCompatManager.LOGS_CONSUMER.remove(mAppEventProducer);
+        }
         mActive = false;
-        StatsLogCompatManager.LOGS_CONSUMER.remove(mAppEventProducer);
         if (mStatsManager != null) {
             try {
                 mStatsManager.clearPullAtomCallback(SysUiStatsLog.LAUNCHER_LAYOUT_SNAPSHOT);

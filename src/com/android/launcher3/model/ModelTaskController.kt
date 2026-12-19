@@ -17,6 +17,7 @@
 package com.android.launcher3.model
 
 import android.content.Context
+import com.android.launcher3.BuildConfig
 import com.android.launcher3.LauncherModel
 import com.android.launcher3.LauncherModel.CallbackTask
 import com.android.launcher3.celllayout.CellPosMapper
@@ -93,6 +94,7 @@ constructor(
     }
 
     fun bindApplicationsIfNeeded() {
+        if (BuildConfig.APPLICATION_ID == "com.android.launcher3.standalone") return
         if (allAppsList.getAndResetChangeFlag()) {
             // shallow copy
             val data = allAppsList.immutableData
@@ -103,6 +105,7 @@ constructor(
     }
 
     fun bindIncrementalUpdates(updatedAppInfos: List<AppInfo>) {
+        if (BuildConfig.APPLICATION_ID == "com.android.launcher3.standalone") return
         if (updatedAppInfos.isNotEmpty()) {
             updatedAppInfos.forEach { info ->
                 scheduleCallbackTask { it.bindIncrementalDownloadProgressUpdated(info) }

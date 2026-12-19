@@ -43,6 +43,9 @@ public class QuickstepProcessInitializer extends MainProcessInitializer {
 
     @Inject
     public QuickstepProcessInitializer() {
+        if (BuildConfig.APPLICATION_ID.equals("com.android.launcher3.standalone")) {
+            return;
+        }
         try {
             // Fake call to create an instance of InteractionJankMonitor to avoid binder calls
             // during its initialization during transitions.
@@ -69,6 +72,9 @@ public class QuickstepProcessInitializer extends MainProcessInitializer {
         }
 
         super.init(context);
+        if (BuildConfig.APPLICATION_ID.equals("com.android.launcher3.standalone")) {
+            return;
+        }
 
         // Elevate GPU priority for Quickstep and Remote animations.
         ThreadedRenderer.setContextPriority(

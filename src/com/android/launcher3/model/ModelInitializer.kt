@@ -88,6 +88,9 @@ constructor(
     // only allow this once per reboot to reload work apps
     private var mShouldReloadWorkProfile = true
 
+    private fun isStandaloneLauncher() =
+        BuildConfig.APPLICATION_ID == STANDALONE_PACKAGE
+
     fun initialize(model: LauncherModel) {
         initializeDisplayEvents(model)
 
@@ -139,21 +142,25 @@ constructor(
             userCache.userChanges.forEach(MODEL_EXECUTOR) { handleUserEvent(model, it) }
         )
 
-        // Private space settings changes
-        lifeCycle.addCloseable(
-            settingsCache.getListenableRef(PRIVATE_SPACE_HIDE_WHEN_LOCKED_URI).forEach(
-                MAIN_EXECUTOR
-            ) {
-                model.rebindCallbacks("private-space-state-changed")
-            }
-        )
+        // Private Space is rendered and managed by the system Trebuchet in standalone mode.
+        if (!isStandaloneLauncher()) {
+            lifeCycle.addCloseable(
+                settingsCache.getListenableRef(PRIVATE_SPACE_HIDE_WHEN_LOCKED_URI).forEach(
+                    MAIN_EXECUTOR
+                ) {
+                    model.rebindCallbacks("private-space-state-changed")
+                }
+            )
+        }
 
-        // Custom widgets
-        lifeCycle.addCloseable(
-            customWidgetManager.addWidgetRefreshCallback {
-                model.reloadIfActive("custom-widgets-refresh")
-            }
-        )
+        // Custom widgets are owned by the system Trebuchet in standalone mode.
+        if (!isStandaloneLauncher()) {
+            lifeCycle.addCloseable(
+                customWidgetManager.addWidgetRefreshCallback {
+                    model.reloadIfActive("custom-widgets-refresh")
+                }
+            )
+        }
 
         // Install session changes
         lifeCycle.addCloseable(installSessionHelper.registerInstallTracker(modelCallbacks))
@@ -165,14 +172,16 @@ constructor(
             }
         )
 
-        // Monitor widget features
-        lifeCycle.addCloseable(
-            updateDispatcher.get().updates.forEach(MODEL_EXECUTOR) { update ->
-                model.enqueueModelUpdateTask(
-                    WidgetFeaturesUpdateTask(update.appWidgetId, update.info)
-                )
-            }
-        )
+        // Widget feature updates are handled by the system Trebuchet in standalone mode.
+        if (!isStandaloneLauncher()) {
+            lifeCycle.addCloseable(
+                updateDispatcher.get().updates.forEach(MODEL_EXECUTOR) { update ->
+                    model.enqueueModelUpdateTask(
+                        WidgetFeaturesUpdateTask(update.appWidgetId, update.info)
+                    )
+                }
+            )
+        }
     }
 
     fun initializeDisplayEvents(model: LauncherModel) {
@@ -279,6 +288,7 @@ constructor(
     }
 
     companion object {
+        private const val STANDALONE_PACKAGE = "com.android.launcher3.standalone"
         private const val TAG = "ModelInitializer"
         private const val ACTION_FORCE_RELOAD = "force-reload-launcher"
     }

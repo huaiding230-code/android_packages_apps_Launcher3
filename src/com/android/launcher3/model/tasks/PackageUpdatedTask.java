@@ -31,8 +31,10 @@ import android.os.UserHandle;
 
 import androidx.annotation.NonNull;
 
+import com.android.launcher3.BuildConfig;
 import com.android.launcher3.LauncherModel.ModelUpdateTask;
 import com.android.launcher3.automation.AutomationRepository;
+import com.android.launcher3.icons.AppIconOverrides;
 import com.android.launcher3.icons.IconCache;
 import com.android.launcher3.logging.FileLog;
 import com.android.launcher3.model.AllAppsList;
@@ -61,6 +63,11 @@ import java.util.Set;
 public class PackageUpdatedTask implements ModelUpdateTask {
 
     private static final String TAG = "PackageUpdatedTask";
+    private static final String STANDALONE_PACKAGE = "com.android.launcher3.standalone";
+
+    private static boolean isStandaloneLauncher() {
+        return STANDALONE_PACKAGE.equals(BuildConfig.APPLICATION_ID);
+    }
 
     public static final boolean OP_ADD = false;
     public static final boolean OP_UPDATE = true;
@@ -86,9 +93,11 @@ public class PackageUpdatedTask implements ModelUpdateTask {
         final Context context = taskController.getContext();
         final IconCache iconCache = taskController.getIconCache();
 
+        final boolean standaloneLauncher = isStandaloneLauncher();
+        final LauncherApps launcherApps = context.getSystemService(LauncherApps.class);
+
         if (mIsUpdate) {
             // Mark disabled packages in the broadcast to be removed
-            LauncherApps launcherApps = context.getSystemService(LauncherApps.class);
             List<String> disabledPackages = mPackages.stream()
                     .filter(pkg -> !launcherApps.isPackageEnabled(pkg, mUser)).toList();
             if (!disabledPackages.isEmpty()) {
@@ -99,12 +108,13 @@ public class PackageUpdatedTask implements ModelUpdateTask {
         }
 
         final HashMap<String, List<LauncherActivityInfo>> activitiesLists = new HashMap<>();
-        for (String packageName : mPackages) {
-            iconCache.updateIconsForPkg(packageName, mUser);
-            activitiesLists.put(packageName, appsList.updatePackage(context, packageName, mUser));
+        if (!standaloneLauncher) {
+            for (String packageName : mPackages) {
+                iconCache.updateIconsForPkg(packageName, mUser);
+                activitiesLists.put(packageName, appsList.updatePackage(context, packageName, mUser));
+            }
+            taskController.bindApplicationsIfNeeded();
         }
-
-        taskController.bindApplicationsIfNeeded();
 
         final IntSet removedShortcuts = new IntSet();
         // Shortcuts to keep even if the corresponding app was removed
@@ -155,13 +165,26 @@ public class PackageUpdatedTask implements ModelUpdateTask {
                         forceKeepShortcuts.add(itemInfo.id);
                     }
 
-                    List<LauncherActivityInfo> activityList =
-                            activitiesLists.getOrDefault(packageName, emptyList());
+                    List<LauncherActivityInfo> activityList = activitiesLists.get(packageName);
+                    LauncherActivityInfo activityInfo = standaloneLauncher
+                            ? launcherApps.resolveActivity(itemInfo.intent, mUser)
+                            : null;
 
-                    LauncherActivityInfo activityInfo = activityList.stream()
-                            .filter(it -> it.getComponentName().equals(cn))
-                            .findFirst()
-                            .orElse(null);
+                    if (activityInfo == null) {
+                        if (standaloneLauncher && activityList == null) {
+                            // Only enumerate this package if a pinned workspace component no
+                            // longer resolves after an app update.
+                            activityList = launcherApps.getActivityList(packageName, mUser);
+                            activitiesLists.put(packageName, activityList);
+                        } else if (activityList == null) {
+                            activityList = emptyList();
+                        }
+
+                        activityInfo = activityList.stream()
+                                .filter(it -> it.getComponentName().equals(cn))
+                                .findFirst()
+                                .orElse(null);
+                    }
 
                     if (activityInfo == null) {
                         if (!activityList.isEmpty()) {
@@ -187,7 +210,13 @@ public class PackageUpdatedTask implements ModelUpdateTask {
                             PackageManagerHelper.INSTANCE.get(context),
                             AutomationRepository.INSTANCE.get(context)
                     );
-                    iconCache.getTitleAndIcon(itemInfo, itemInfo.getMatchingLookupFlag());
+                    if (standaloneLauncher) {
+                        iconCache.getTitleAndIcon(
+                                itemInfo, activityInfo, itemInfo.getMatchingLookupFlag());
+                        AppIconOverrides.apply(context, itemInfo);
+                    } else {
+                        iconCache.getTitleAndIcon(itemInfo, itemInfo.getMatchingLookupFlag());
+                    }
 
                     if (itemInfo.id != ItemInfo.NO_ID) {
                         taskController.getModelWriter().updateItemInDatabase(itemInfo);
@@ -219,7 +248,7 @@ public class PackageUpdatedTask implements ModelUpdateTask {
                             + " ids=" + removedShortcuts);
         }
 
-        if (!mIsUpdate) {
+        if (!mIsUpdate && !standaloneLauncher) {
             // Load widgets for the new package. Changes due to app updates are handled through
             // AppWidgetHost events, this is just to initialize the long-press options.
             for (String packageName : mPackages) {
