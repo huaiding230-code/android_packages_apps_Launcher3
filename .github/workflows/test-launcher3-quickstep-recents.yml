@@ -378,21 +378,21 @@ jobs:
           path = Path("quickstep/src/com/android/launcher3/taskbar/TaskbarManagerImplWrapper.kt")
           source = path.read_text()
           old = (
-              "    override fun <T> getFromImplSync(provider: (TaskbarManagerImpl) -> T): T =\\n"
+              "    override fun <T> getFromImplSync(provider: (TaskbarManagerImpl) -> T): T =\n"
               "        getTaskbarUiThread().submit<T> { provider(impl) }.get()"
           )
           new = (
-              "    override fun <T> getFromImplSync(provider: (TaskbarManagerImpl) -> T): T {\\n"
-              "        val task = FutureTask<T> { provider(impl) }\\n"
-              "        getTaskbarUiThread().execute(task)\\n"
-              "        return task.get()\\n"
+              "    override fun <T> getFromImplSync(provider: (TaskbarManagerImpl) -> T): T {\n"
+              "        val task = FutureTask<T> { provider(impl) }\n"
+              "        getTaskbarUiThread().execute(task)\n"
+              "        return task.get()\n"
               "    }"
           )
           if source.count(old) != 1:
               raise SystemExit("TaskbarManagerImplWrapper getFromImplSync did not match exactly once")
           source = source.replace(old, new, 1)
-          old_import = "import java.util.concurrent.Callable\\n"
-          new_import = "import java.util.concurrent.FutureTask\\n"
+          old_import = "import java.util.concurrent.Callable\n"
+          new_import = "import java.util.concurrent.FutureTask\n"
           if source.count(old_import) != 1:
               raise SystemExit("TaskbarManagerImplWrapper Callable import did not match exactly once")
           path.write_text(source.replace(old_import, new_import, 1))
