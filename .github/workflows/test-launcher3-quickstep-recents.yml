@@ -519,80 +519,28 @@ jobs:
           path.write_text(source)
           PY
 
-          # Use the no-op picker binding and drop widget-only startup dependencies.
+          # Keep the original widget-picker sources and Dagger binding in the compile graph.
           python3 - <<'PY'
           from pathlib import Path
-          import shutil
 
-          module = Path("src/com/android/launcher3/dagger/LauncherAppModule.kt")
-          source = module.read_text()
-          old_import = "import com.android.launcher3.widgetpicker.LauncherWidgetPickerModule"
-          new_import = "import com.android.launcher3.widgetpicker.NoOpWidgetPickerModule"
-          if source.count(old_import) != 1 or source.count("LauncherWidgetPickerModule::class") != 1:
-              raise SystemExit("LauncherAppModule widget-picker binding did not match expected source")
-          source = source.replace(old_import, new_import)
-          source = source.replace("LauncherWidgetPickerModule::class", "NoOpWidgetPickerModule::class")
-          module.write_text(source)
-
-          picker_dir = Path("src/com/android/launcher3/widgetpicker")
-          keep = {
-              "WidgetPickerConfig.kt",
-              "WidgetPickerComposeWrapper.kt",
-              "NoOpWidgetPickerModule.kt",
-          }
-          for path in picker_dir.rglob("*"):
-              if path.is_file() and path.name not in keep:
-                  path.unlink()
-          for path in sorted(picker_dir.rglob("*"), reverse=True):
-              if path.is_dir() and not any(path.iterdir()):
-                  path.rmdir()
-          if not all((picker_dir / name).is_file() for name in keep):
-              raise SystemExit("Required no-op widget-picker interface files are missing")
-          for quickstep_widget_activity in (
+          required = [
+              Path("src/com/android/launcher3/widgetpicker/WidgetPickerActivity.kt"),
+              Path("src/com/android/launcher3/widgetpicker/WidgetPickerComposeWrapperImpl.kt"),
               Path("quickstep/src/com/android/launcher3/QuickstepWidgetPickerActivity.kt"),
               Path("quickstep/src/com/android/launcher3/QuickstepAddItemActivity.kt"),
-          ):
-              if not quickstep_widget_activity.is_file():
-                  raise SystemExit(f"Missing expected no-widget Quickstep source: {quickstep_widget_activity}")
-              quickstep_widget_activity.unlink()
-
-          # ModelInitializer otherwise injects CustomWidgetManager even with widgets disabled.
-          model = Path("src/com/android/launcher3/model/ModelInitializer.kt")
-          lines = model.read_text().splitlines()
-          for label, line in (
-              ("import", "import com.android.launcher3.widget.custom.CustomWidgetManager"),
-              ("constructor dependency", "    private val customWidgetManager: CustomWidgetManager,"),
-          ):
-              if lines.count(line) != 1:
-                  raise SystemExit(f"ModelInitializer {label} did not match expected source")
-              lines.remove(line)
-
-          callback = [
-              "        // Custom widgets",
-              "        lifeCycle.addCloseable(",
-              "            customWidgetManager.addWidgetRefreshCallback {",
-              '                model.reloadIfActive("custom-widgets-refresh")',
-              "            }",
-              "        )",
+              Path("modules/widgetpicker/src/com/android/launcher3/widgetpicker/ui/ViewModel.kt"),
           ]
-          if lines.count(callback[0]) != 1:
-              raise SystemExit("ModelInitializer custom-widget callback was not found exactly once")
-          callback_start = lines.index(callback[0])
-          if lines[callback_start:callback_start + len(callback)] != callback:
-              raise SystemExit("ModelInitializer custom-widget callback did not match expected source")
-          del lines[callback_start:callback_start + len(callback)]
-          if callback_start < len(lines) and lines[callback_start] == "":
-              del lines[callback_start]
-          model.write_text("\n".join(lines) + "\n")
+          missing = [str(path) for path in required if not path.is_file()]
+          if missing:
+              raise SystemExit("Missing widget-picker compile dependencies: " + ", ".join(missing))
 
-          widget_module = Path("modules/widgetpicker")
-          cuebar_view_model = widget_module / "src/com/android/launcher3/widgetpicker/ui/ViewModel.kt"
-          if not cuebar_view_model.is_file():
-              raise SystemExit("Cuebar ViewModel contract is missing from widgetpicker module")
-          view_model_source = cuebar_view_model.read_text()
-          shutil.rmtree(widget_module, ignore_errors=True)
-          cuebar_view_model.parent.mkdir(parents=True, exist_ok=True)
-          cuebar_view_model.write_text(view_model_source)
+          app_module = Path("src/com/android/launcher3/dagger/LauncherAppModule.kt").read_text()
+          if ("LauncherWidgetPickerModule::class" not in app_module
+                  or "NoOpWidgetPickerModule::class" in app_module):
+              raise SystemExit("LauncherAppModule must retain its original widget-picker binding")
+          wrapper_impl = Path("src/com/android/launcher3/widgetpicker/WidgetPickerComposeWrapperImpl.kt").read_text()
+          if "interface WidgetPickerProgressHandler" not in wrapper_impl:
+              raise SystemExit("Quickstep widget-picker progress contract is missing")
 
           # SettingsLib widgets are not bundled into the standalone APK.
           # Use the existing AndroidX preference fragment and keep the app theme.
@@ -911,10 +859,7 @@ jobs:
           grep -q 'parcelable ScreenshotRequest;' standalone-aidl/com/android/internal/util/ScreenshotRequest.aidl
           test -f src/com/android/launcher3/popup/AppIconEditor.java
           test -f src/com/android/launcher3/icons/AppIconOverrides.java
-          test -s modules/widgetpicker/src/com/android/launcher3/widgetpicker/ui/ViewModel.kt
           grep -q 'mPredictionsEnabled' quickstep/src/com/android/launcher3/model/QuickstepModelDelegate.java
-          test ! -f quickstep/src/com/android/launcher3/QuickstepWidgetPickerActivity.kt
-          test ! -f quickstep/src/com/android/launcher3/QuickstepAddItemActivity.kt
           test ! -f quickstep/src/com/android/launcher3/uioverrides/OverlayCallbackImpl.java
           grep -q 'return super.getDefaultOverlay();' quickstep/src/com/android/launcher3/uioverrides/QuickstepLauncher.java
           ! grep -q 'QuickstepWidgetPickerActivity' quickstep/AndroidManifest.xml
@@ -922,7 +867,7 @@ jobs:
           ! grep -q 'WidgetPickerActivity' standalone/AndroidManifest.xml
           ! grep -q 'AppWidgetsRestoredReceiver' standalone/AndroidManifest.xml
           ! grep -q 'AddItemActivity' standalone/AndroidManifest.xml
-          echo "Standalone source prepared: widgets and widget picker disabled."
+          echo "Standalone source prepared: widget sources retained; widget entry points disabled."
 
       - name: Build standalone Launcher3 with Quickstep recents
         timeout-minutes: 100
