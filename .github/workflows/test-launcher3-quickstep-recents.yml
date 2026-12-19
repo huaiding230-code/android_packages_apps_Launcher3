@@ -467,7 +467,7 @@ jobs:
                   for element in copied.iter():
                       for key_attr, value in list(element.attrib.items()):
                           if isinstance(value, str):
-                              element.set(key_attr, value.replace("\${packageName}", "\${applicationId}"))
+                              element.set(key_attr, value.replace("${packageName}", "${applicationId}"))
                   app.append(copied)
                   seen_components.add(key)
 
@@ -523,10 +523,10 @@ jobs:
       - name: Build standalone Launcher3 with Quickstep recents
         timeout-minutes: 100
         env:
-          LAUNCHER9_KEYSTORE_BASE64: \${{ secrets.LAUNCHER9_KEYSTORE_BASE64 }}
-          LAUNCHER9_KEYSTORE_PASSWORD: \${{ secrets.LAUNCHER9_KEYSTORE_PASSWORD }}
-          LAUNCHER9_KEY_ALIAS: \${{ secrets.LAUNCHER9_KEY_ALIAS }}
-          LAUNCHER9_KEY_PASSWORD: \${{ secrets.LAUNCHER9_KEY_PASSWORD }}
+          LAUNCHER9_KEYSTORE_BASE64: ${{ secrets.LAUNCHER9_KEYSTORE_BASE64 }}
+          LAUNCHER9_KEYSTORE_PASSWORD: ${{ secrets.LAUNCHER9_KEYSTORE_PASSWORD }}
+          LAUNCHER9_KEY_ALIAS: ${{ secrets.LAUNCHER9_KEY_ALIAS }}
+          LAUNCHER9_KEY_PASSWORD: ${{ secrets.LAUNCHER9_KEY_PASSWORD }}
         run: |
           set -euo pipefail
           cd "$GITHUB_WORKSPACE/standalone"
@@ -535,10 +535,10 @@ jobs:
             unzip -tqq "$JAR" >/dev/null
           done
 
-          : "\${LAUNCHER9_KEYSTORE_BASE64:?Missing LAUNCHER9_KEYSTORE_BASE64 secret}"
-          : "\${LAUNCHER9_KEYSTORE_PASSWORD:?Missing LAUNCHER9_KEYSTORE_PASSWORD secret}"
-          : "\${LAUNCHER9_KEY_ALIAS:?Missing LAUNCHER9_KEY_ALIAS secret}"
-          : "\${LAUNCHER9_KEY_PASSWORD:?Missing LAUNCHER9_KEY_PASSWORD secret}"
+          : "${LAUNCHER9_KEYSTORE_BASE64:?Missing LAUNCHER9_KEYSTORE_BASE64 secret}"
+          : "${LAUNCHER9_KEYSTORE_PASSWORD:?Missing LAUNCHER9_KEYSTORE_PASSWORD secret}"
+          : "${LAUNCHER9_KEY_ALIAS:?Missing LAUNCHER9_KEY_ALIAS secret}"
+          : "${LAUNCHER9_KEY_PASSWORD:?Missing LAUNCHER9_KEY_PASSWORD secret}"
 
           KEYSTORE_PATH="$RUNNER_TEMP/launcher9-release.jks"
           printf '%s' "$LAUNCHER9_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
@@ -581,7 +581,7 @@ jobs:
           EXPECTED_VERSION_CODE="$((100000 + GITHUB_RUN_NUMBER))"
           printf '%s\n' "$BADGING" | grep -q "package: name='com.android.launcher3.standalone'"
           printf '%s\n' "$BADGING" | grep -q "versionCode='$EXPECTED_VERSION_CODE'"
-          printf '%s\n' "$BADGING" | grep -q "versionName='17.0-recents-test-r\${GITHUB_RUN_NUMBER}-release'"
+          printf '%s\n' "$BADGING" | grep -q "versionName='17.0-recents-test-r${GITHUB_RUN_NUMBER}-release'"
 
           MANIFEST="$("$ANDROID_HOME/build-tools/37.0.0/aapt" dump xmltree "$GITHUB_WORKSPACE/dist/Launcher3-Standalone-Quickstep-Recents.apk" AndroidManifest.xml)"
           printf '%s\n' "$MANIFEST" | grep -q 'com.android.launcher3.uioverrides.QuickstepLauncher'
