@@ -50,6 +50,9 @@ import com.android.launcher3.views.OptionsPopupView.OptionItem
 /** Class to create default set of long-press options. */
 object WorkspaceLongPressOptions {
 
+    // Shared launcher actions are handled by the installed system Trebuchet.
+    private const val SYSTEM_LAUNCHER_PACKAGE = "com.android.launcher3"
+
     @JvmStatic
     fun getAll(ctx: Context): List<PopupData> = buildList {
         add(
@@ -94,10 +97,11 @@ object WorkspaceLongPressOptions {
                 SYSTEM_SHORTCUT,
                 LAUNCHER_ALL_APPS_TAP_OR_LONGPRESS,
             ) { ac, _, _ ->
-                (ac as? Launcher)?.apply {
-                    activityComponent.keyboardStateManager.launchedFromA11y = true
-                    stateManager.goToState(LauncherState.ALL_APPS)
-                }
+                ac.asContext().startActivity(
+                    Intent(Intent.ACTION_ALL_APPS)
+                        .setPackage(SYSTEM_LAUNCHER_PACKAGE)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
             }
         )
 
@@ -147,7 +151,7 @@ object WorkspaceLongPressOptions {
                 ac.asContext()
                     .startActivity(
                         Intent(Intent.ACTION_APPLICATION_PREFERENCES)
-                            .setPackage(ac.asContext().packageName)
+                            .setPackage(SYSTEM_LAUNCHER_PACKAGE)
                             .addFlags(
                                 Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
                             )
