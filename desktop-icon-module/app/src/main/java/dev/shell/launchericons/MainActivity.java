@@ -226,6 +226,10 @@ public final class MainActivity extends Activity {
         resizeEditorWindow();
     }
 
+    private static String safeLabel(String label) {
+        return label == null ? "" : label;
+    }
+
     private Drawable defaultEditorIcon() {
         if (mPendingEditDefaultIcon != null && !mPendingEditDefaultIcon.isRecycled()) {
             return new BitmapDrawable(getResources(), mPendingEditDefaultIcon);
