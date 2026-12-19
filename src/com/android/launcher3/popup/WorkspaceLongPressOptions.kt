@@ -50,6 +50,8 @@ import com.android.launcher3.views.OptionsPopupView.OptionItem
 /** Class to create default set of long-press options. */
 object WorkspaceLongPressOptions {
 
+    private const val SYSTEM_LAUNCHER_PACKAGE = "com.android.launcher3"
+
     @JvmStatic
     fun getAll(ctx: Context): List<PopupData> = buildList {
         add(
