@@ -73,6 +73,95 @@ jobs:
           cp "$SOURCE/AndroidManifest-common.xml" AndroidManifest-common.xml
           cp "$SOURCE/proguard.flags" proguard.flags
           cp "$SOURCE/tools/buildconfig.sh" tools/buildconfig.sh
+          # Add only LineageOS/custom resources not already supplied by the Android 17
+          # Quickstep graph. Do not add the whole fork res/ tree beside res_merged/.
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+          import xml.etree.ElementTree as ET
+
+          source = Path("launcher-source/res")
+          base_dirs = [Path("res_merged"), Path("quickstep/res")]
+          overlay = Path("lineage-res")
+          if not source.is_dir() or not all(p.is_dir() for p in base_dirs):
+              raise SystemExit("Resource source directories are incomplete")
+          shutil.rmtree(overlay, ignore_errors=True)
+          overlay.mkdir(parents=True)
+
+          def folder_info(folder):
+              parts = folder.split("-", 1)
+              return parts[0], parts[1] if len(parts) == 2 else ""
+
+          def value_key(node, qualifier):
+              name = node.get("name")
+              if not name:
+                  return None
+              kind = node.get("type") if node.tag == "item" else node.tag
+              return (kind, name, qualifier) if kind else None
+
+          existing = set()
+          for base in base_dirs:
+              for file in base.rglob("*.xml"):
+                  folder = file.parent.name
+                  if folder.startswith("values"):
+                      _, qualifier = folder_info(folder)
+                      try:
+                          root = ET.parse(file).getroot()
+                      except ET.ParseError as exc:
+                          raise SystemExit(f"Invalid base resource XML {file}: {exc}")
+                      for node in list(root):
+                          key = value_key(node, qualifier)
+                          if key:
+                              existing.add(key)
+                  else:
+                      kind, qualifier = folder_info(folder)
+                      existing.add((kind, file.stem, qualifier))
+
+          copied = 0
+          skipped = 0
+          for file in source.rglob("*"):
+              if not file.is_file():
+                  continue
+              rel = file.relative_to(source)
+              folder = rel.parent.name
+              target = overlay / rel
+              target.parent.mkdir(parents=True, exist_ok=True)
+
+              if folder.startswith("values") and file.suffix == ".xml":
+                  _, qualifier = folder_info(folder)
+                  parser = ET.XMLParser(target=ET.TreeBuilder(insert_comments=True))
+                  try:
+                      tree = ET.parse(file, parser=parser)
+                  except ET.ParseError as exc:
+                      raise SystemExit(f"Invalid fork resource XML {file}: {exc}")
+                  root = tree.getroot()
+                  for node in list(root):
+                      key = value_key(node, qualifier)
+                      if key and key in existing:
+                          root.remove(node)
+                          skipped += 1
+                      elif key:
+                          existing.add(key)
+                  if not any(isinstance(node.tag, str) for node in list(root)):
+                      continue
+                  for _, item in ET.iterparse(file, events=("start-ns",)):
+                      ET.register_namespace(item[0], item[1])
+                  tree.write(target, encoding="utf-8", xml_declaration=True)
+              else:
+                  kind, qualifier = folder_info(folder)
+                  key = (kind, file.stem, qualifier)
+                  if key in existing:
+                      skipped += 1
+                      continue
+                  existing.add(key)
+                  shutil.copy2(file, target)
+              copied += 1
+
+          required = overlay / "values/lineage_strings.xml"
+          if not required.is_file():
+              raise SystemExit("LineageOS base strings were not included in the overlay")
+          print(f"Prepared {copied} LineageOS/custom resource files; skipped {skipped} duplicate entries.")
+          PY
 
           # Strip platform-only featureFlag metadata from Quickstep permissions.
           # Those flag names are absent from the public Android 17 SDK aapt registry.
@@ -411,7 +500,7 @@ jobs:
           # also supplies overlay resources (including lineage_strings.xml) in res/.
           # Include those resources in the withquickstep variant instead of silently omitting them.
           old_quickstep_res = "res.srcDirs += ['res_merged', 'quickstep/res']"
-          new_quickstep_res = "res.srcDirs += ['res_merged', 'quickstep/res', 'res']"
+          new_quickstep_res = "res.srcDirs += ['res_merged', 'quickstep/res', 'lineage-res']"
           if text.count(old_quickstep_res) != 1:
               raise SystemExit("Could not locate the Quickstep resource source set")
           text = text.replace(old_quickstep_res, new_quickstep_res)
