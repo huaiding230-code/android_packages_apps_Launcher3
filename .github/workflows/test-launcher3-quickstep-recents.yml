@@ -101,9 +101,11 @@ jobs:
 
           existing = set()
           for base in base_dirs:
-              for file in base.rglob("*.xml"):
+              for file in base.rglob("*"):
+                  if not file.is_file():
+                      continue
                   folder = file.parent.name
-                  if folder.startswith("values"):
+                  if folder.startswith("values") and file.suffix == ".xml":
                       _, qualifier = folder_info(folder)
                       try:
                           root = ET.parse(file).getroot()
@@ -113,7 +115,7 @@ jobs:
                           key = value_key(node, qualifier)
                           if key:
                               existing.add(key)
-                  else:
+                  elif not folder.startswith("values"):
                       kind, qualifier = folder_info(folder)
                       existing.add((kind, file.stem, qualifier))
 
