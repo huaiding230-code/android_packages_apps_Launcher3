@@ -4,8 +4,8 @@ import androidx.activity.ComponentActivity;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
 
+import android.graphics.BitmapFactory;
 import android.graphics.ImageDecoder;
-import android.graphics.Rect;
 import android.util.Size;
 import android.content.ComponentName;
 import android.content.Intent;
@@ -42,7 +42,6 @@ import io.github.libxposed.service.XposedService;
 /** Single-app editor launched only from the target launcher's long-press menu. */
 public final class MainActivity extends ComponentActivity {
     private static final String PREFS_GROUP = "trebuchet_icon_overrides";
-    private static final int REQUEST_PICK_ICON = 7102;
     private static final String EXTRA_EDIT_COMPONENT =
             "dev.shell.launchericons.EDIT_COMPONENT";
     private static final String EXTRA_EDIT_USER_HASH =
