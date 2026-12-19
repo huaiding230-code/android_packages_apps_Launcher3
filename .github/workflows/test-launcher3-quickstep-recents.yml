@@ -1040,7 +1040,6 @@ jobs:
 
           "$ANDROID_HOME/build-tools/37.0.0/apksigner" sign \
             --v1-signing-enabled false \
-            --v2-signing-enabled true \
             --v3-signing-enabled true \
             --ks "$KEYSTORE_PATH" \
             --ks-key-alias "$LAUNCHER9_KEY_ALIAS" \
@@ -1053,7 +1052,7 @@ jobs:
 
           VERIFY_OUTPUT="$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$GITHUB_WORKSPACE/dist/Launcher3-Standalone-Quickstep-Recents.apk")"
           printf '%s\n' "$VERIFY_OUTPUT"
-          printf '%s\n' "$VERIFY_OUTPUT" | grep -Fq "Verified using v2 scheme (APK Signature Scheme v2): true"
+          # minSdk is Android 17/API 37; verify the applicable v3 signature scheme.
           printf '%s\n' "$VERIFY_OUTPUT" | grep -Fq "Verified using v3 scheme (APK Signature Scheme v3): true"
 
           BADGING="$("$ANDROID_HOME/build-tools/37.0.0/aapt" dump badging "$GITHUB_WORKSPACE/dist/Launcher3-Standalone-Quickstep-Recents.apk")"
