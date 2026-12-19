@@ -436,10 +436,10 @@ jobs:
           if not all((picker_dir / name).is_file() for name in keep):
               raise SystemExit("Required no-op widget-picker interface files are missing")
           (picker_dir / "WidgetPickerProgressHandler.kt").write_text(
-              "package com.android.launcher3.widgetpicker\\n\\n"
-              "interface WidgetPickerProgressHandler {\\n"
-              "    fun onProgress(progress: Float) {}\\n"
-              "}\\n"
+              "package com.android.launcher3.widgetpicker\n\n"
+              "interface WidgetPickerProgressHandler {\n"
+              "    fun onProgress(progress: Float) {}\n"
+              "}\n"
           )
 
           # ModelInitializer otherwise injects CustomWidgetManager even with widgets disabled.
