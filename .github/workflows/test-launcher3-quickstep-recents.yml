@@ -597,7 +597,7 @@ jobs:
           del lines[callback_start:callback_start + len(callback)]
           if callback_start < len(lines) and lines[callback_start] == "":
               del lines[callback_start]
-          model.write_text("\\n".join(lines) + "\\n")
+          model.write_text(chr(10).join(lines) + chr(10))
           PY
 
           # SettingsLib widgets are not bundled into the standalone APK.
