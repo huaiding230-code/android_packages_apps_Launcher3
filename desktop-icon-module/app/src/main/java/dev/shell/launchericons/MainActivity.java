@@ -154,7 +154,8 @@ public final class MainActivity extends Activity {
                 AppEntry entry = new AppEntry(target, selectedUser);
                 SharedPreferences prefs = service.getRemotePreferences(PREFS_GROUP);
                 String base = configBase(entry);
-                String currentName = prefs.getString("label:" + base, entry.label);
+                String defaultName = mPendingEditLabel == null ? "" : mPendingEditLabel;
+                String currentName = prefs.getString("label:" + base, defaultName);
                 String iconFile = prefs.getString("icon:" + base, null);
                 Drawable currentIcon = loadSavedIcon(service, iconFile);
                 if (currentIcon == null && mPendingEditDefaultIcon != null
