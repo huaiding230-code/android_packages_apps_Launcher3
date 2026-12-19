@@ -398,6 +398,42 @@ jobs:
           path.write_text(source.replace(old_import, new_import, 1))
           PY
 
+          # Compile the Taskbar sources against the exact LineageSettings.System surface
+          # they use. The full Lineage SDK class requires hidden/vendor APIs unavailable
+          # in this standalone public-SDK build; the ROM provides the real framework class.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("src/lineageos/providers/LineageSettings.java")
+          path.parent.mkdir(parents=True, exist_ok=True)
+          source = """package lineageos.providers;
+
+          import android.net.Uri;
+
+          /** Minimal compile-time compatibility surface used by Launcher3 Taskbar. */
+          public final class LineageSettings {
+              private LineageSettings() {}
+
+              public static final class System {
+                  private static final Uri CONTENT_URI =
+                          Uri.parse("content://lineagesettings/system");
+
+                  public static final String ENABLE_TASKBAR = "enable_taskbar";
+                  public static final String NAVIGATION_BAR_HINT = "navigation_bar_hint";
+
+                  private System() {}
+
+                  public static Uri getUriFor(String name) {
+                      return Uri.withAppendedPath(CONTENT_URI, name);
+                  }
+              }
+          }
+          """
+          if path.exists() and path.read_text() != source:
+              raise SystemExit("Unexpected existing LineageSettings compatibility source")
+          path.write_text(source)
+          PY
+
           # Keep Quickstep recents, but disable only the duplicate App Prediction subsystem.
           python3 - <<'PY'
           from pathlib import Path
@@ -920,6 +956,7 @@ jobs:
           grep -q 'parcelable ScreenshotRequest;' standalone-aidl/com/android/internal/util/ScreenshotRequest.aidl
           test -f src/com/android/launcher3/popup/AppIconEditor.java
           test -f src/com/android/launcher3/icons/AppIconOverrides.java
+          test -s src/lineageos/providers/LineageSettings.java
           grep -q 'mPredictionsEnabled' quickstep/src/com/android/launcher3/model/QuickstepModelDelegate.java
           grep -q 'NoOpWidgetPickerModule::class' src/com/android/launcher3/dagger/LauncherAppModule.kt
           test -s src/com/android/launcher3/widgetpicker/WidgetPickerConfig.kt
