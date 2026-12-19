@@ -80,7 +80,7 @@ jobs:
           import shutil
           import xml.etree.ElementTree as ET
 
-          source = Path("launcher-source/res")
+          source = Path("../launcher-source/res")
           base_dirs = [Path("res_merged"), Path("quickstep/res")]
           overlay = Path("lineage-res")
           if not source.is_dir() or not all(p.is_dir() for p in base_dirs):
