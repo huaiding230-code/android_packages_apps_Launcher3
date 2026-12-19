@@ -203,7 +203,24 @@ jobs:
           path.write_text(source)
           PY
 
-          # The AIDL compiler's public SDK registry omits this hidden framework Parcelable.
+          # Compile only ISystemUiProxy and its direct Task dependency, not the whole
+          # systemui_shared AIDL directory (which also contains unrelated ILauncherProxy).
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+
+          shared = Path("platform_frameworks_libs/systemui_shared/src/com/android/systemui/shared/recents")
+          target = Path("standalone-aidl/com/android/systemui/shared/recents")
+          (target / "model").mkdir(parents=True, exist_ok=True)
+          for relative in ("ISystemUiProxy.aidl", "model/Task.aidl"):
+              src = shared / relative
+              dst = target / relative
+              if not src.is_file():
+                  raise SystemExit(f"Missing required Quickstep AIDL dependency: {src}")
+              shutil.copy2(src, dst)
+          PY
+
+          # The AIDL compiler public SDK registry omits this hidden framework Parcelable.
           # The real Java type is supplied by framework-android17.jar during compilation.
           python3 - <<'PY'
           from pathlib import Path
@@ -735,7 +752,7 @@ jobs:
           # also supplies overlay resources (including lineage_strings.xml) in res/.
           # Include those resources in the withquickstep variant instead of silently omitting them.
           old_quickstep_res = "res.srcDirs += ['res_merged', 'quickstep/res']"
-          new_quickstep_res = "res.srcDirs += ['res_merged', 'quickstep/res', 'lineage-res']\n            aidl.srcDirs += ['platform_frameworks_libs/systemui_shared/src', 'standalone-aidl']"
+          new_quickstep_res = "res.srcDirs += ['res_merged', 'quickstep/res', 'lineage-res']\n            aidl.srcDirs += ['standalone-aidl']"
           if text.count(old_quickstep_res) != 1:
               raise SystemExit("Could not locate the Quickstep resource source set")
           text = text.replace(old_quickstep_res, new_quickstep_res)
@@ -879,6 +896,8 @@ jobs:
           test -s quickstep/res/drawable/floating_dismiss_ic_close.xml
           grep -q 'onLongPressKeyEvent(int keycode, int displayId) = 46' platform_frameworks_libs/systemui_shared/src/com/android/systemui/shared/recents/ISystemUiProxy.aidl
           grep -q 'onSleepEvent(in MotionEvent event) = 63' platform_frameworks_libs/systemui_shared/src/com/android/systemui/shared/recents/ISystemUiProxy.aidl
+          test -s standalone-aidl/com/android/systemui/shared/recents/ISystemUiProxy.aidl
+          test -s standalone-aidl/com/android/systemui/shared/recents/model/Task.aidl
           grep -q 'parcelable ScreenshotRequest;' standalone-aidl/com/android/internal/util/ScreenshotRequest.aidl
           test -f src/com/android/launcher3/popup/AppIconEditor.java
           test -f src/com/android/launcher3/icons/AppIconOverrides.java
