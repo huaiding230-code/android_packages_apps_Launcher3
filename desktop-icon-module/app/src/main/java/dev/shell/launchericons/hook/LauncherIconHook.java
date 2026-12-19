@@ -757,18 +757,26 @@ public final class LauncherIconHook extends XposedModule {
         int[] pixels = new int[width * height];
         bitmap.getPixels(pixels, 0, width, 0, 0, width, height);
 
-        // A few anti-aliased edge pixels do not mean the whole image has an
-        // alpha-defined silhouette. Treat alpha as the icon mask only when a meaningful
-        // portion of the image is fully transparent; otherwise the system luminance-based
-        // conversion must preserve dark/light artwork details and infer background polarity.
-        int fullyTransparentPixels = 0;
-        for (int pixel : pixels) {
-            if (Color.alpha(pixel) <= 16) {
-                fullyTransparentPixels++;
+        // Use alpha as the silhouette only when the outer canvas is genuinely transparent.
+        // Transparent rounded corners on an otherwise opaque black/yellow background are not
+        // enough: those images must go through Launcher3's luminance and edge-polarity algorithm.
+        int edgeBand = Math.max(1, Math.min(width, height) / 20);
+        int edgePixels = 0;
+        int transparentEdgePixels = 0;
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                if (x >= edgeBand && x < width - edgeBand
+                        && y >= edgeBand && y < height - edgeBand) {
+                    continue;
+                }
+                edgePixels++;
+                if (Color.alpha(pixels[y * width + x]) <= 16) {
+                    transparentEdgePixels++;
+                }
             }
         }
         boolean hasTransparentSilhouette =
-                fullyTransparentPixels >= Math.max(1, pixels.length / 20);
+                transparentEdgePixels >= Math.max(1, Math.round(edgePixels * 0.60f));
 
         if (hasTransparentSilhouette) {
             for (int i = 0; i < pixels.length; i++) {
