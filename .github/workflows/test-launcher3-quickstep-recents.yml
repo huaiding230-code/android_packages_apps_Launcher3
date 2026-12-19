@@ -437,6 +437,22 @@ jobs:
           path.write_text(source)
           PY
 
+          # The custom AIDL source below generates the LineageOS 24.0 ISystemUiProxy.
+          # Do not also package the stale copy from the SystemUISharedLib runtime jar.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("mx/mx.gradle")
+          source = path.read_text()
+          marker = "        exclude 'com/android/systemui/shared/system/TaskStackChangeListeners*.class'\n"
+          addition = marker + "        exclude 'com/android/systemui/shared/recents/ISystemUiProxy*.class'\n"
+          if source.count(marker) != 1:
+              raise SystemExit("SystemUISharedLib runtime jar exclusion point did not match exactly once")
+          if "exclude 'com/android/systemui/shared/recents/ISystemUiProxy*.class'" in source:
+              raise SystemExit("ISystemUiProxy exclusion already exists; refusing duplicate patch")
+          path.write_text(source.replace(marker, addition, 1))
+          PY
+
           # Keep Quickstep recents, but disable only the duplicate App Prediction subsystem.
           python3 - <<'PY'
           from pathlib import Path
