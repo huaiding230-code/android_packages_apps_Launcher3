@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
      Standalone Launcher3 keeps only its app icon/name editor.
-     Wallpaper, theme, icon shape and launcher grid customization are handled
-     by the system Wallpaper & style app through LauncherCustomizationProvider.
+     Wallpaper, theme and home-screen preferences are delegated to the
+     installed system Trebuchet and Wallpaper & style components.
 -->
 <PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -10,6 +10,14 @@
         android:key="system_wallpaper_style"
         android:title="@string/styles_wallpaper_button_text">
         <intent android:action="android.intent.action.SET_WALLPAPER" />
+    </Preference>
+
+    <Preference
+        android:key="system_home_settings"
+        android:title="@string/settings_button_text">
+        <intent
+            android:action="android.intent.action.APPLICATION_PREFERENCES"
+            android:targetPackage="com.android.launcher3" />
     </Preference>
 
 </PreferenceScreen>
