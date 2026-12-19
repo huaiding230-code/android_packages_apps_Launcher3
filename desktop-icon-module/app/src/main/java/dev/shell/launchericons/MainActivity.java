@@ -26,9 +26,16 @@ import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.Toast;
+import android.text.Editable;
+import android.text.TextWatcher;
 
+import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
+import java.security.MessageDigest;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
@@ -39,6 +46,7 @@ import io.github.libxposed.service.XposedService;
 /** Single-app editor launched only from the target launcher's long-press menu. */
 public final class MainActivity extends Activity {
     private static final String PREFS_GROUP = "trebuchet_icon_overrides";
+    private static final String PREVIEW_CACHE_PREFS = "editor_preview_cache";
     private static final int REQUEST_PICK_ICON = 7102;
     private static final String EXTRA_EDIT_COMPONENT =
             "dev.shell.launchericons.EDIT_COMPONENT";
@@ -61,8 +69,16 @@ public final class MainActivity extends Activity {
     private int mServiceRetries;
     private boolean mEditorLoading;
     private boolean mEditorReady;
+    private boolean mRemoteReady;
+    private boolean mRemoteSyncStarted;
+    private boolean mHasCachedSnapshot;
+    private boolean mUserModifiedEditor;
+    private boolean mApplyingRemoteData;
     private boolean mImportingIcon;
     private boolean mDestroyed;
+    private SharedPreferences mPreviewCache;
+    private String mPreviewCacheKey;
+    private File mPreviewIconCacheFile;
 
     private AppEntry mEditingEntry;
     private EditText mNameInput;
@@ -98,7 +114,28 @@ public final class MainActivity extends Activity {
             return;
         }
 
+        AppEntry entry = new AppEntry(
+                ComponentName.unflattenFromString(mPendingEditComponent), mPendingEditUser);
+        if (entry.component == null) { finish(); return; }
+        mEditingEntry = entry;
+        mPreviewCache = getSharedPreferences(PREVIEW_CACHE_PREFS, MODE_PRIVATE);
+        mPreviewCacheKey = previewCacheKey(configBase(entry));
+        mPreviewIconCacheFile = previewIconFile(mPreviewCacheKey);
+        mHasCachedSnapshot = mPreviewCache.getBoolean(cacheKey("snapshot"), false);
+        String initialLabel = mHasCachedSnapshot
+                ? mPreviewCache.getString(cacheKey("label"), safeLabel(mPendingEditLabel))
+                : safeLabel(mPendingEditLabel);
+        Bitmap cachedIcon = null;
+        if (mHasCachedSnapshot && mPreviewCache.getBoolean(cacheKey("has_icon"), false)
+                && mPreviewIconCacheFile.isFile()) {
+            cachedIcon = BitmapFactory.decodeFile(mPreviewIconCacheFile.getAbsolutePath());
+        }
+        if (cachedIcon != null) mPreviewBitmap = cachedIcon;
+        Drawable initialIcon = cachedIcon != null
+                ? new BitmapDrawable(getResources(), cachedIcon) : defaultEditorIcon();
         setTitle(R.string.app_name);
+        buildEditorUi(initialLabel, initialIcon);
+        mEditorReady = true;
     }
 
     @Override
@@ -132,68 +169,73 @@ public final class MainActivity extends Activity {
     }
 
     private void openPendingEditor() {
-        if (mEditorLoading || mEditorReady || isFinishing() || isDestroyed()) return;
-
+        if (mEditorLoading || mRemoteReady || mRemoteSyncStarted
+                || isFinishing() || isDestroyed()) return;
         XposedService service = LauncherIconApplication.getService();
-        if (service == null) {
-            retryServiceConnection();
-            return;
-        }
-
+        if (service == null) { retryServiceConnection(); return; }
         mEditorLoading = true;
+        mRemoteSyncStarted = true;
         mIoExecutor.execute(() -> {
             try {
                 if ((service.getFrameworkProperties() & XposedService.PROP_CAP_REMOTE) == 0) {
                     mMainHandler.post(() -> {
                         mEditorLoading = false;
+                        mRemoteSyncStarted = false;
                         retryServiceConnection();
                     });
                     return;
                 }
-
-                ComponentName target = ComponentName.unflattenFromString(mPendingEditComponent);
-                if (target == null) throw new IllegalArgumentException("Invalid component");
-
-                UserHandle selectedUser = mPendingEditUser;
-                AppEntry entry = new AppEntry(target, selectedUser);
-                SharedPreferences prefs = service.getRemotePreferences(PREFS_GROUP);
+                AppEntry entry = mEditingEntry;
                 String base = configBase(entry);
-                String defaultName = mPendingEditLabel == null ? "" : mPendingEditLabel;
-                String currentName = prefs.getString("label:" + base, defaultName);
+                SharedPreferences prefs = service.getRemotePreferences(PREFS_GROUP);
+                String currentName = prefs.getString("label:" + base, safeLabel(mPendingEditLabel));
                 String iconFile = prefs.getString("icon:" + base, null);
-                Drawable currentIcon = loadSavedIcon(service, iconFile);
-                if (currentIcon == null && mPendingEditDefaultIcon != null
-                        && !mPendingEditDefaultIcon.isRecycled()) {
-                    currentIcon = new BitmapDrawable(getResources(), mPendingEditDefaultIcon);
+                String cachedIconSource = mPreviewCache.getString(cacheKey("icon_source"), null);
+                boolean cachedHasIcon = mPreviewCache.getBoolean(cacheKey("has_icon"), false)
+                        && mPreviewIconCacheFile.isFile();
+                boolean iconCleared = iconFile == null
+                        && (cachedHasIcon || cachedIconSource != null);
+                boolean iconChanged = iconFile != null
+                        && (!iconFile.equals(cachedIconSource) || !cachedHasIcon);
+                Bitmap remoteIcon = null;
+                if (iconCleared) {
+                    storePreviewSnapshot(currentName, null, true, null);
+                } else if (iconChanged) {
+                    remoteIcon = loadSavedIconBitmap(service, iconFile);
+                    if (remoteIcon != null) storePreviewSnapshot(currentName, remoteIcon, true, iconFile);
+                    else storePreviewLabel(currentName);
+                } else {
+                    storePreviewLabel(currentName);
                 }
-                if (currentIcon == null) {
-                    currentIcon = getDrawable(android.R.drawable.sym_def_app_icon);
-                }
-
-                EditorData data = new EditorData(entry, currentName, currentIcon);
-                mMainHandler.post(() -> applyEditorData(data));
+                boolean updateIconInUi = iconCleared || remoteIcon != null;
+                Bitmap loadedIcon = remoteIcon;
+                mMainHandler.post(() -> applyRemoteEditorData(currentName, loadedIcon, updateIconInUi));
             } catch (Throwable error) {
                 mMainHandler.post(() -> {
                     mEditorLoading = false;
+                    mRemoteSyncStarted = false;
                     if (!mDestroyed && !isFinishing()) {
-                        Toast.makeText(this, "无法打开所选应用的编辑界面",
+                        Toast.makeText(this, "LSPosed 配置同步失败，编辑界面仍可关闭",
                                 Toast.LENGTH_LONG).show();
-                        finish();
                     }
                 });
             }
         });
     }
 
+
+
     private void retryServiceConnection() {
-        if (mDestroyed || isFinishing()) return;
+        if (mDestroyed || isFinishing() || mRemoteReady) return;
         if (mServiceRetries++ < 24) {
             mMainHandler.postDelayed(this::openPendingEditor, 250);
-        } else {
-            Toast.makeText(this, "无法连接 LSPosed 服务", Toast.LENGTH_LONG).show();
-            finish();
+        } else if (mServiceRetries == 25) {
+            Toast.makeText(this, "LSPosed 服务尚未就绪，编辑界面已打开",
+                    Toast.LENGTH_LONG).show();
         }
     }
+
+
 
     private void buildEditorUi(String initialLabel, Drawable initialIcon) {
         LinearLayout root = new LinearLayout(this);
@@ -205,6 +247,13 @@ public final class MainActivity extends Activity {
         mNameInput.setTextSize(16);
         mNameInput.setHint(R.string.editor_name_hint);
         mNameInput.setText(initialLabel == null ? "" : initialLabel);
+        mNameInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence text, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence text, int start, int before, int count) {
+                if (!mApplyingRemoteData) mUserModifiedEditor = true;
+            }
+            @Override public void afterTextChanged(Editable editable) {}
+        });
         root.addView(mNameInput, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
 
@@ -247,6 +296,7 @@ public final class MainActivity extends Activity {
         mResetButton.setMinWidth(0);
         mResetButton.setPadding(dp(3), 0, dp(3), 0);
         mResetButton.setOnClickListener(view -> resetOverride());
+        mResetButton.setEnabled(false);
         actions.addView(mResetButton, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
@@ -267,6 +317,7 @@ public final class MainActivity extends Activity {
         mConfirmButton.setMinWidth(0);
         mConfirmButton.setPadding(dp(3), 0, dp(3), 0);
         mConfirmButton.setOnClickListener(view -> saveOverride());
+        mConfirmButton.setEnabled(false);
         LinearLayout.LayoutParams confirmParams = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.MATCH_PARENT, 1f);
         confirmParams.leftMargin = dp(4);
@@ -276,20 +327,51 @@ public final class MainActivity extends Activity {
         resizeEditorWindow();
     }
 
-    private void applyEditorData(EditorData data) {
+    private void applyRemoteEditorData(String name, Bitmap icon, boolean updateIcon) {
         mEditorLoading = false;
-        if (mDestroyed || isFinishing()) return;
-
-        mEditingEntry = data.entry;
-        buildEditorUi(data.name, data.icon);
-        mEditorReady = true;
-
+        mRemoteSyncStarted = false;
+        if (mDestroyed || isFinishing()) {
+            if (icon != null && !icon.isRecycled()) icon.recycle();
+            return;
+        }
+        mRemoteReady = true;
+        mHasCachedSnapshot = true;
+        mConfirmButton.setEnabled(true);
+        mResetButton.setEnabled(true);
+        if (!mUserModifiedEditor) {
+            mApplyingRemoteData = true;
+            String visibleName = safeLabel(name);
+            if (!visibleName.contentEquals(mNameInput.getText())) mNameInput.setText(visibleName);
+            mApplyingRemoteData = false;
+            if (updateIcon) {
+                replacePreviewIcon(icon);
+                icon = null;
+            }
+        }
+        if (icon != null && !icon.isRecycled()) icon.recycle();
         if (mPendingPickedUri != null) {
             Uri pending = mPendingPickedUri;
             mPendingPickedUri = null;
             importPickedIcon(pending);
         }
     }
+
+    private void replacePreviewIcon(Bitmap icon) {
+        Bitmap previous = mPreviewBitmap;
+        mPreviewBitmap = icon;
+        mIconPreview.setImageDrawable(icon != null
+                ? new BitmapDrawable(getResources(), icon) : defaultEditorIcon());
+        if (previous != null && previous != icon && !previous.isRecycled()) previous.recycle();
+    }
+
+    private Drawable defaultEditorIcon() {
+        if (mPendingEditDefaultIcon != null && !mPendingEditDefaultIcon.isRecycled()) {
+            return new BitmapDrawable(getResources(), mPendingEditDefaultIcon);
+        }
+        return getDrawable(android.R.drawable.sym_def_app_icon);
+    }
+
+
 
     private void resizeEditorWindow() {
         if (getWindow() == null) return;
@@ -309,15 +391,83 @@ public final class MainActivity extends Activity {
                         | WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
     }
 
-    private Drawable loadSavedIcon(XposedService service, String fileName) {
+    private Bitmap loadSavedIconBitmap(XposedService service, String fileName) {
         if (fileName == null || fileName.isEmpty()) return null;
         try (ParcelFileDescriptor descriptor = service.openRemoteFile(fileName)) {
-            Bitmap bitmap = BitmapFactory.decodeFileDescriptor(descriptor.getFileDescriptor());
-            return bitmap == null ? null : new BitmapDrawable(getResources(), bitmap);
-        } catch (Throwable ignored) {
-            return null;
+            return BitmapFactory.decodeFileDescriptor(descriptor.getFileDescriptor());
+        } catch (Throwable ignored) { return null; }
+    }
+
+    private String cacheKey(String suffix) { return suffix + ":" + mPreviewCacheKey; }
+    private static String safeLabel(String label) { return label == null ? "" : label; }
+
+    private static String previewCacheKey(String base) {
+        try {
+            byte[] digest = MessageDigest.getInstance("SHA-256")
+                    .digest(base.getBytes(StandardCharsets.UTF_8));
+            StringBuilder result = new StringBuilder(digest.length * 2);
+            for (byte value : digest) result.append(String.format(java.util.Locale.ROOT,
+                    "%02x", value & 0xff));
+            return result.toString();
+        } catch (Exception error) {
+            return Integer.toHexString(base.hashCode());
         }
     }
+
+    private File previewIconFile(String key) {
+        return new File(new File(getFilesDir(), "preview-icons"), key + ".png");
+    }
+
+    private void storePreviewLabel(String label) {
+        mPreviewCache.edit().putBoolean(cacheKey("snapshot"), true)
+                .putString(cacheKey("label"), safeLabel(label)).commit();
+        mHasCachedSnapshot = true;
+    }
+
+    private boolean storePreviewSnapshot(
+            String label, Bitmap icon, boolean updateIcon, String remoteIconFile) {
+        try {
+            if (updateIcon) {
+                if (icon == null) {
+                    if (mPreviewIconCacheFile.exists() && !mPreviewIconCacheFile.delete()) return false;
+                } else {
+                    File parent = mPreviewIconCacheFile.getParentFile();
+                    if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) return false;
+                    File temporary = new File(parent, mPreviewIconCacheFile.getName() + ".tmp");
+                    try (FileOutputStream output = new FileOutputStream(temporary)) {
+                        if (!icon.compress(Bitmap.CompressFormat.PNG, 100, output)) {
+                            throw new IOException("Unable to cache icon preview");
+                        }
+                        output.flush();
+                        output.getFD().sync();
+                    }
+                    Files.move(temporary.toPath(), mPreviewIconCacheFile.toPath(),
+                            StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+                }
+            }
+            SharedPreferences.Editor editor = mPreviewCache.edit()
+                    .putBoolean(cacheKey("snapshot"), true)
+                    .putString(cacheKey("label"), safeLabel(label));
+            if (updateIcon) {
+                if (icon == null) editor.putBoolean(cacheKey("has_icon"), false)
+                        .remove(cacheKey("icon_source"));
+                else editor.putBoolean(cacheKey("has_icon"), true)
+                        .putString(cacheKey("icon_source"), remoteIconFile);
+            }
+            boolean committed = editor.commit();
+            if (committed) mHasCachedSnapshot = true;
+            return committed;
+        } catch (Throwable error) { return false; }
+    }
+
+    private void clearPreviewSnapshot() {
+        if (mPreviewIconCacheFile.exists()) mPreviewIconCacheFile.delete();
+        mPreviewCache.edit().remove(cacheKey("snapshot")).remove(cacheKey("label"))
+                .remove(cacheKey("has_icon")).remove(cacheKey("icon_source")).commit();
+        mHasCachedSnapshot = false;
+    }
+
+
 
     private void openIconPicker() {
         if (mImportingIcon) return;
@@ -394,6 +544,7 @@ public final class MainActivity extends Activity {
                     mPreviewBitmap = imported;
                     mNewIconFile = importedFile;
                     mIconPreview.setImageDrawable(new BitmapDrawable(getResources(), imported));
+                    mUserModifiedEditor = true;
                     mImportingIcon = false;
                     mChooseButton.setEnabled(true);
                     if (oldPreview != null && oldPreview != imported && !oldPreview.isRecycled()) {
@@ -448,22 +599,15 @@ public final class MainActivity extends Activity {
         return scaled;
     }
 
-    private static final class EditorData {
-        final AppEntry entry;
-        final String name;
-        final Drawable icon;
 
-        EditorData(AppEntry entry, String name, Drawable icon) {
-            this.entry = entry;
-            this.name = name;
-            this.icon = icon;
-        }
-    }
 
     private void saveOverride() {
         try {
             XposedService service = LauncherIconApplication.getService();
-            if (service == null) throw new IllegalStateException();
+            if (service == null || !mRemoteReady) {
+                Toast.makeText(this, "LSPosed 配置尚未就绪", Toast.LENGTH_SHORT).show();
+                return;
+            }
             AppEntry entry = mEditingEntry;
             if (entry == null) return;
 
@@ -483,6 +627,9 @@ public final class MainActivity extends Activity {
             }
             if (!editor.commit()) throw new IllegalStateException();
 
+            String visibleName = name.isEmpty() ? safeLabel(mPendingEditLabel) : name;
+            storePreviewSnapshot(visibleName, mNewIconFile == null ? null : mPreviewBitmap,
+                    mNewIconFile != null, mNewIconFile == null ? oldIcon : mNewIconFile);
             mIconCommitted = true;
             if (oldIcon != null && mNewIconFile != null && !oldIcon.equals(mNewIconFile)) {
                 service.deleteRemoteFile(oldIcon);
@@ -496,7 +643,10 @@ public final class MainActivity extends Activity {
     private void resetOverride() {
         try {
             XposedService service = LauncherIconApplication.getService();
-            if (service == null) throw new IllegalStateException();
+            if (service == null || !mRemoteReady) {
+                Toast.makeText(this, "LSPosed 配置尚未就绪", Toast.LENGTH_SHORT).show();
+                return;
+            }
             AppEntry entry = mEditingEntry;
             if (entry == null) return;
 
@@ -509,6 +659,7 @@ public final class MainActivity extends Activity {
                     .commit();
             if (!saved) throw new IllegalStateException();
 
+            clearPreviewSnapshot();
             if (oldIcon != null) service.deleteRemoteFile(oldIcon);
             if (mNewIconFile != null && !mIconCommitted) {
                 service.deleteRemoteFile(mNewIconFile);
