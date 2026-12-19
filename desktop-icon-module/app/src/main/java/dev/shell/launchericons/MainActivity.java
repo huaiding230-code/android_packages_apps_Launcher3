@@ -16,7 +16,6 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.os.UserHandle;
-import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.WindowManager;
 import android.view.View;
@@ -173,73 +172,67 @@ public final class MainActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(18), dp(20), dp(16));
-        root.setMinimumWidth(dp(280));
-
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        root.addView(header, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
-
-        mIconPreview = new ImageView(this);
-        mIconPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        header.addView(mIconPreview, new LinearLayout.LayoutParams(dp(52), dp(52)));
-
-        TextView heading = new TextView(this);
-        heading.setText(entry.label);
-        heading.setTextSize(17);
-        heading.setMaxLines(1);
-        heading.setEllipsize(TextUtils.TruncateAt.END);
-        heading.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        headingParams.leftMargin = dp(14);
-        header.addView(heading, headingParams);
-
-        Drawable currentIcon = loadSavedIcon(service, prefs.getString("icon:" + base, null));
-        if (currentIcon == null) {
-            currentIcon = entry.activityInfo.getBadgedIcon(
-                    getResources().getDisplayMetrics().densityDpi);
-        }
-        mIconPreview.setImageDrawable(currentIcon);
+        root.setPadding(dp(14), dp(10), dp(14), dp(10));
 
         mNameInput = new EditText(this);
         mNameInput.setSingleLine(true);
         mNameInput.setTextSize(16);
         mNameInput.setHint(R.string.editor_name_hint);
         mNameInput.setText(currentName);
-        LinearLayout.LayoutParams nameParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(54));
-        nameParams.topMargin = dp(12);
-        root.addView(mNameInput, nameParams);
+        root.addView(mNameInput, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
+
+        LinearLayout iconRow = new LinearLayout(this);
+        iconRow.setOrientation(LinearLayout.HORIZONTAL);
+        iconRow.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout.LayoutParams iconRowParams = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(42));
+        iconRowParams.topMargin = dp(5);
+        root.addView(iconRow, iconRowParams);
+
+        mIconPreview = new ImageView(this);
+        mIconPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        Drawable currentIcon = loadSavedIcon(service, prefs.getString("icon:" + base, null));
+        if (currentIcon == null) {
+            currentIcon = entry.activityInfo.getBadgedIcon(
+                    getResources().getDisplayMetrics().densityDpi);
+        }
+        mIconPreview.setImageDrawable(currentIcon);
+        iconRow.addView(mIconPreview, new LinearLayout.LayoutParams(dp(36), dp(36)));
 
         Button choose = new Button(this);
         choose.setText(R.string.choose_icon);
+        choose.setTextSize(13);
+        choose.setMinWidth(0);
+        choose.setPadding(dp(6), 0, dp(6), 0);
         choose.setOnClickListener(view -> openIconPicker());
         LinearLayout.LayoutParams chooseParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(46));
-        chooseParams.topMargin = dp(8);
-        root.addView(choose, chooseParams);
+                0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+        chooseParams.leftMargin = dp(8);
+        iconRow.addView(choose, chooseParams);
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
         actions.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(48));
-        actionsParams.topMargin = dp(10);
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(44));
+        actionsParams.topMargin = dp(6);
         root.addView(actions, actionsParams);
 
         Button reset = new Button(this);
         reset.setText(R.string.reset);
-        reset.setTextSize(13);
+        reset.setTextSize(12);
+        reset.setMinWidth(0);
+        reset.setPadding(dp(3), 0, dp(3), 0);
         reset.setOnClickListener(view -> resetOverride());
         actions.addView(reset, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.MATCH_PARENT, 1f));
 
         Button cancel = new Button(this);
         cancel.setText(R.string.cancel);
-        cancel.setTextSize(13);
+        cancel.setTextSize(12);
+        cancel.setMinWidth(0);
+        cancel.setPadding(dp(3), 0, dp(3), 0);
         cancel.setOnClickListener(view -> finish());
         LinearLayout.LayoutParams cancelParams = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.MATCH_PARENT, 1f);
@@ -248,7 +241,9 @@ public final class MainActivity extends Activity {
 
         Button confirm = new Button(this);
         confirm.setText(R.string.confirm);
-        confirm.setTextSize(13);
+        confirm.setTextSize(12);
+        confirm.setMinWidth(0);
+        confirm.setPadding(dp(3), 0, dp(3), 0);
         confirm.setOnClickListener(view -> saveOverride());
         LinearLayout.LayoutParams confirmParams = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.MATCH_PARENT, 1f);
@@ -262,8 +257,8 @@ public final class MainActivity extends Activity {
     private void resizeEditorWindow() {
         if (getWindow() == null) return;
 
-        int availableWidth = getResources().getDisplayMetrics().widthPixels - dp(40);
-        int windowWidth = Math.min(dp(360), availableWidth);
+        int availableWidth = getResources().getDisplayMetrics().widthPixels - dp(48);
+        int windowWidth = Math.min(dp(320), availableWidth);
         WindowManager.LayoutParams params = getWindow().getAttributes();
         params.width = Math.max(dp(280), windowWidth);
         params.height = WindowManager.LayoutParams.WRAP_CONTENT;
