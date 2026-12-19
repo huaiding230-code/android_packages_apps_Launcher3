@@ -407,6 +407,14 @@ jobs:
           if text.count(old_manifest) != 1:
               raise SystemExit("Could not locate the main Android manifest setting")
           text = text.replace(old_manifest, new_manifest)
+          # The standalone base builds Quickstep from res_merged, but the LineageOS fork
+          # also supplies overlay resources (including lineage_strings.xml) in res/.
+          # Include those resources in the withquickstep variant instead of silently omitting them.
+          old_quickstep_res = "res.srcDirs += ['res_merged', 'quickstep/res']"
+          new_quickstep_res = "res.srcDirs += ['res_merged', 'quickstep/res', 'res']"
+          if text.count(old_quickstep_res) != 1:
+              raise SystemExit("Could not locate the Quickstep resource source set")
+          text = text.replace(old_quickstep_res, new_quickstep_res)
 
           # Keep Compose inspection tooling out of the installable APK and shrink Release.
           text = text.replace(
