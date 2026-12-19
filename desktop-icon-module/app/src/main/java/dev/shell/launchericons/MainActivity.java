@@ -1,9 +1,5 @@
 package dev.shell.launchericons;
 
-import androidx.activity.ComponentActivity;
-import androidx.activity.result.ActivityResultLauncher;
-import androidx.activity.result.contract.ActivityResultContracts;
-
 import android.graphics.BitmapFactory;
 import android.graphics.ImageDecoder;
 import android.util.Size;
@@ -17,6 +13,7 @@ import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.DocumentsContract;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
@@ -40,8 +37,9 @@ import java.util.concurrent.Executors;
 import io.github.libxposed.service.XposedService;
 
 /** Single-app editor launched only from the target launcher's long-press menu. */
-public final class MainActivity extends ComponentActivity {
+public final class MainActivity extends Activity {
     private static final String PREFS_GROUP = "trebuchet_icon_overrides";
+    private static final int REQUEST_PICK_ICON = 7102;
     private static final String EXTRA_EDIT_COMPONENT =
             "dev.shell.launchericons.EDIT_COMPONENT";
     private static final String EXTRA_EDIT_USER_HASH =
@@ -54,7 +52,6 @@ public final class MainActivity extends ComponentActivity {
     private final LauncherIconApplication.ServiceReadyListener mServiceReadyListener =
             this::openPendingEditor;
 
-    private ActivityResultLauncher<String> mImagePicker;
     private String mPendingEditComponent;
     private String mPendingEditLabel;
     private int mPendingEditUserHash = Integer.MIN_VALUE;
@@ -85,9 +82,6 @@ public final class MainActivity extends ComponentActivity {
             finish();
             return;
         }
-
-        mImagePicker = registerForActivityResult(
-                new ActivityResultContracts.GetContent(), this::onIconPicked);
 
         mPendingEditComponent = intent.getStringExtra(EXTRA_EDIT_COMPONENT);
         mPendingEditLabel = intent.getStringExtra(EXTRA_EDIT_LABEL);
@@ -365,18 +359,33 @@ public final class MainActivity extends ComponentActivity {
     }
 
     private void openIconPicker() {
-        if (mImagePicker != null && !mImportingIcon) {
-            mImagePicker.launch("image/*");
-        }
+        if (mImportingIcon) return;
+
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("image/*");
+        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        // Open the device's internal shared-storage root directly, not the photo-picker home.
+        Uri storageRoot = DocumentsContract.buildDocumentUri(
+                "com.android.externalstorage.documents", "primary:");
+        intent.putExtra(DocumentsContract.EXTRA_INITIAL_URI, storageRoot);
+        startActivityForResult(intent, REQUEST_PICK_ICON);
     }
 
-    private void onIconPicked(Uri uri) {
-        if (uri == null || mDestroyed) return;
-        if (!mEditorReady) {
-            mPendingPickedUri = uri;
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != REQUEST_PICK_ICON || resultCode != RESULT_OK
+                || data == null || data.getData() == null || mDestroyed) {
             return;
         }
-        importPickedIcon(uri);
+
+        Uri uri = data.getData();
+        if (!mEditorReady) {
+            mPendingPickedUri = uri;
+        } else {
+            importPickedIcon(uri);
+        }
     }
 
     private void importPickedIcon(Uri uri) {

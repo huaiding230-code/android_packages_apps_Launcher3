@@ -60,5 +60,4 @@ android {
 dependencies {
     compileOnly("io.github.libxposed:api:102.0.0")
     implementation("io.github.libxposed:service:102.0.0")
-    implementation("androidx.activity:activity:1.13.1")
 }
