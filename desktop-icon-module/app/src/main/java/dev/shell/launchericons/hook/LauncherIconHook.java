@@ -583,12 +583,110 @@ public final class LauncherIconHook extends XposedModule {
             bitmapInfo = launcherIconsClass.getMethod(
                     "createBadgedIconBitmap", Drawable.class, iconOptionsClass)
                     .invoke(factory, source, options);
+            // Cached launcher entries can bypass IconLoadRequest entirely. Mirror the
+            // platform's AppIconOverrides path so these fallback BitmapInfo objects also
+            // contain the active wallpaper-themed bitmap instead of colour-only data.
+            bitmapInfo = attachThemedBitmap(bitmapInfo, factory, bitmap, context);
         } finally {
             launcherIconsClass.getMethod("close").invoke(factory);
         }
 
         Object previous = mFallbackBitmapInfoCache.putIfAbsent(cacheKey, bitmapInfo);
         return previous != null ? previous : bitmapInfo;
+    }
+
+    /**
+     * Matches Launcher3's own AppIconOverrides implementation. This is deliberately
+     * applied to the fallback cache path only; normal IconLoadRequest replacement remains
+     * untouched. If theme generation is unavailable, preserve the already-built colour icon.
+     */
+    private Object attachThemedBitmap(
+            Object bitmapInfo, Object factory, Bitmap bitmap, Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+            return bitmapInfo;
+        }
+
+        try {
+            Object themeController = factory.getClass()
+                    .getMethod("getThemeController").invoke(factory);
+            if (themeController == null) {
+                return bitmapInfo;
+            }
+
+            AdaptiveIconDrawable themeSource = new AdaptiveIconDrawable(
+                    null, new BitmapDrawable(context.getResources(), bitmap));
+
+            Method createThemedBitmap = null;
+            for (Method method : themeController.getClass().getMethods()) {
+                Class<?>[] types = method.getParameterTypes();
+                if ("createThemedBitmap".equals(method.getName())
+                        && types.length == 4
+                        && types[0].isAssignableFrom(themeSource.getClass())
+                        && types[1].isInstance(bitmapInfo)
+                        && types[2].isInstance(factory)
+                        && !types[3].isPrimitive()) {
+                    createThemedBitmap = method;
+                    break;
+                }
+            }
+            if (createThemedBitmap == null) {
+                throw new NoSuchMethodException("ThemeController.createThemedBitmap");
+            }
+
+            Object themedBitmap = createThemedBitmap.invoke(
+                    themeController, themeSource, bitmapInfo, factory, null);
+
+            Class<?> infoClass = bitmapInfo.getClass();
+            Object icon = infoClass.getField("icon").get(bitmapInfo);
+            Object color = infoClass.getField("color").get(bitmapInfo);
+            Object flags = infoClass.getMethod("getFlags").invoke(bitmapInfo);
+            Object defaultIconShape = infoClass.getMethod("getDefaultIconShape")
+                    .invoke(bitmapInfo);
+            Object badgeInfo = infoClass.getMethod("getBadgeInfo").invoke(bitmapInfo);
+            Object delegateFactory = infoClass.getMethod("getDelegateFactory")
+                    .invoke(bitmapInfo);
+            Object badgeProvider = themeController.getClass()
+                    .getMethod("getBadgeProvider").invoke(themeController);
+
+            Object[] args = {
+                    icon, color, flags, defaultIconShape, themedBitmap,
+                    badgeInfo, delegateFactory, badgeProvider
+            };
+            for (Constructor<?> constructor : infoClass.getDeclaredConstructors()) {
+                Class<?>[] types = constructor.getParameterTypes();
+                if (types.length != args.length) continue;
+
+                boolean compatible = true;
+                for (int i = 0; i < types.length; i++) {
+                    if (!canPassArgument(types[i], args[i])) {
+                        compatible = false;
+                        break;
+                    }
+                }
+                if (compatible) {
+                    constructor.setAccessible(true);
+                    return constructor.newInstance(args);
+                }
+            }
+            throw new NoSuchMethodException("BitmapInfo constructor with themed bitmap");
+        } catch (Throwable error) {
+            log(Log.WARN, TAG,
+                    "Unable to create fallback themed bitmap; keeping custom colour icon", error);
+            return bitmapInfo;
+        }
+    }
+
+    private boolean canPassArgument(Class<?> parameterType, Object value) {
+        if (value == null) return !parameterType.isPrimitive();
+        if (!parameterType.isPrimitive()) return parameterType.isInstance(value);
+        return (parameterType == int.class && value instanceof Integer)
+                || (parameterType == long.class && value instanceof Long)
+                || (parameterType == boolean.class && value instanceof Boolean)
+                || (parameterType == float.class && value instanceof Float)
+                || (parameterType == double.class && value instanceof Double)
+                || (parameterType == byte.class && value instanceof Byte)
+                || (parameterType == short.class && value instanceof Short)
+                || (parameterType == char.class && value instanceof Character);
     }
 
     /**
