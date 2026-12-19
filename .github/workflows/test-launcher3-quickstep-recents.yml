@@ -203,6 +203,19 @@ jobs:
           path.write_text(source)
           PY
 
+          # The AIDL compiler's public SDK registry omits this hidden framework Parcelable.
+          # The real Java type is supplied by framework-android17.jar during compilation.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          aidl = Path("standalone-aidl/com/android/internal/util/ScreenshotRequest.aidl")
+          aidl.parent.mkdir(parents=True, exist_ok=True)
+          aidl.write_text(
+              "package com.android.internal.util;\\n"
+              "parcelable ScreenshotRequest;\\n"
+          )
+          PY
+
           # Strip platform-only featureFlag metadata from Quickstep permissions.
           # Those flag names are absent from the public Android 17 SDK aapt registry.
           python3 - <<'PY'
@@ -722,7 +735,7 @@ jobs:
           # also supplies overlay resources (including lineage_strings.xml) in res/.
           # Include those resources in the withquickstep variant instead of silently omitting them.
           old_quickstep_res = "res.srcDirs += ['res_merged', 'quickstep/res']"
-          new_quickstep_res = "res.srcDirs += ['res_merged', 'quickstep/res', 'lineage-res']\n            aidl.srcDirs += ['platform_frameworks_libs/systemui_shared/src']"
+          new_quickstep_res = "res.srcDirs += ['res_merged', 'quickstep/res', 'lineage-res']\n            aidl.srcDirs += ['platform_frameworks_libs/systemui_shared/src', 'standalone-aidl']"
           if text.count(old_quickstep_res) != 1:
               raise SystemExit("Could not locate the Quickstep resource source set")
           text = text.replace(old_quickstep_res, new_quickstep_res)
@@ -867,6 +880,7 @@ jobs:
           test -s quickstep/res/drawable/floating_dismiss_ic_close.xml
           grep -q 'onLongPressKeyEvent(int keycode, int displayId) = 46' platform_frameworks_libs/systemui_shared/src/com/android/systemui/shared/recents/ISystemUiProxy.aidl
           grep -q 'onSleepEvent(in MotionEvent event) = 63' platform_frameworks_libs/systemui_shared/src/com/android/systemui/shared/recents/ISystemUiProxy.aidl
+          grep -q 'parcelable ScreenshotRequest;' standalone-aidl/com/android/internal/util/ScreenshotRequest.aidl
           test -f src/com/android/launcher3/popup/AppIconEditor.java
           test -f src/com/android/launcher3/icons/AppIconOverrides.java
           test -s modules/widgetpicker/src/com/android/launcher3/widgetpicker/ui/ViewModel.kt
