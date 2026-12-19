@@ -757,15 +757,20 @@ public final class LauncherIconHook extends XposedModule {
         int[] pixels = new int[width * height];
         bitmap.getPixels(pixels, 0, width, 0, 0, width, height);
 
-        boolean hasTransparency = false;
+        // A few anti-aliased edge pixels do not mean the whole image has an
+        // alpha-defined silhouette. Treat alpha as the icon mask only when a meaningful
+        // portion of the image is fully transparent; otherwise the system luminance-based
+        // conversion must preserve dark/light artwork details and infer background polarity.
+        int fullyTransparentPixels = 0;
         for (int pixel : pixels) {
-            if (Color.alpha(pixel) < 250) {
-                hasTransparency = true;
-                break;
+            if (Color.alpha(pixel) <= 16) {
+                fullyTransparentPixels++;
             }
         }
+        boolean hasTransparentSilhouette =
+                fullyTransparentPixels >= Math.max(1, pixels.length / 20);
 
-        if (hasTransparency) {
+        if (hasTransparentSilhouette) {
             for (int i = 0; i < pixels.length; i++) {
                 pixels[i] = Color.argb(Color.alpha(pixels[i]), 255, 255, 255);
             }
