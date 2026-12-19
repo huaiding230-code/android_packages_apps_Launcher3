@@ -74,6 +74,37 @@ jobs:
           cp "$SOURCE/proguard.flags" proguard.flags
           cp "$SOURCE/tools/buildconfig.sh" tools/buildconfig.sh
 
+          # Strip platform-only featureFlag metadata from Quickstep permissions.
+          # Those flag names are absent from the public Android 17 SDK aapt registry.
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+
+          manifest = Path("quickstep/AndroidManifest.xml")
+          tree = ET.parse(manifest)
+          root = tree.getroot()
+          android = "{http://schemas.android.com/apk/res/android}"
+          gated = [
+              node for node in root.findall("uses-permission")
+              if node.get(android + "featureFlag")
+          ]
+          expected = {
+              "android.permission.REPORT_UI_LATENCY_STATS",
+              "android.permission.MANAGE_KEY_GESTURES",
+              "com.android.documentsui.LAUNCH_FILE_MANAGER",
+          }
+          names = {node.get(android + "name") for node in gated}
+          if names != expected or len(gated) != len(expected):
+              raise SystemExit(f"Unexpected Quickstep feature-gated permissions: {sorted(names)}")
+          for node in gated:
+              node.attrib.pop(android + "featureFlag", None)
+          ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
+          ET.register_namespace("tools", "http://schemas.android.com/tools")
+          ET.indent(tree, space="    ")
+          tree.write(manifest, encoding="utf-8", xml_declaration=True)
+          print("Removed unsupported Android featureFlag attributes from 3 Quickstep permissions.")
+          PY
+
           # Restore the system launcher package constant required by the baseline settings action.
           python3 - <<'PY'
           from pathlib import Path
