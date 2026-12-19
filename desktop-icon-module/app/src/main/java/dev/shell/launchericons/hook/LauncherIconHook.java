@@ -29,6 +29,7 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
@@ -613,8 +614,14 @@ public final class LauncherIconHook extends XposedModule {
                 return bitmapInfo;
             }
 
-            AdaptiveIconDrawable themeSource = new AdaptiveIconDrawable(
-                    null, new BitmapDrawable(context.getResources(), bitmap));
+            // Use the same adaptive icon as the normal source hook, including the
+            // extracted monochrome foreground mask. Otherwise cached icons would keep
+            // the original solid image background in themed mode.
+            Drawable themeDrawable = buildCustomAdaptiveIconDrawable(context, bitmap);
+            if (!(themeDrawable instanceof AdaptiveIconDrawable)) {
+                return bitmapInfo;
+            }
+            AdaptiveIconDrawable themeSource = (AdaptiveIconDrawable) themeDrawable;
 
             Method createThemedBitmap = null;
             for (Method method : themeController.getClass().getMethods()) {
@@ -747,59 +754,140 @@ public final class LauncherIconHook extends XposedModule {
     }
 
     /**
-     * Transparent PNGs already define their silhouette in the alpha channel. Preserve that mask
-     * so dark artwork does not disappear when the launcher converts luminance to alpha.
-     * Fully opaque images continue through Launcher3's own monochrome-generation algorithm.
+     * Builds the themed foreground from the artwork only. For transparent PNGs, the supplied
+     * alpha channel is authoritative. For opaque images, estimate the background from the outer
+     * border and remove pixels matching that colour, retaining a soft alpha transition at edges.
+     *
+     * The original bitmap remains the normal colour layer; this mask is used only by Android's
+     * themed-icon pipeline, so the wallpaper-derived system background replaces the source
+     * image's black/yellow/white/etc. background.
      */
-    private Drawable buildMonochromeLayer(Resources resources, Bitmap bitmap) throws Exception {
+    private Drawable buildMonochromeLayer(Resources resources, Bitmap bitmap) {
         int width = bitmap.getWidth();
         int height = bitmap.getHeight();
-        int[] pixels = new int[width * height];
-        bitmap.getPixels(pixels, 0, width, 0, 0, width, height);
+        int pixelCount = width * height;
+        int[] sourcePixels = new int[pixelCount];
+        bitmap.getPixels(sourcePixels, 0, width, 0, 0, width, height);
 
-        // Use alpha as the silhouette only when the outer canvas is genuinely transparent.
-        // Transparent rounded corners on an otherwise opaque black/yellow background are not
-        // enough: those images must go through Launcher3's luminance and edge-polarity algorithm.
-        int edgeBand = Math.max(1, Math.min(width, height) / 20);
-        int edgePixels = 0;
+        int edgeBand = Math.max(1, Math.min(6, Math.min(width, height) / 24));
+        int edgePixelCount = 0;
         int transparentEdgePixels = 0;
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
-                if (x >= edgeBand && x < width - edgeBand
-                        && y >= edgeBand && y < height - edgeBand) {
-                    continue;
-                }
-                edgePixels++;
-                if (Color.alpha(pixels[y * width + x]) <= 16) {
-                    transparentEdgePixels++;
+                if (x < edgeBand || x >= width - edgeBand
+                        || y < edgeBand || y >= height - edgeBand) {
+                    edgePixelCount++;
+                    if (Color.alpha(sourcePixels[y * width + x]) <= 16) {
+                        transparentEdgePixels++;
+                    }
                 }
             }
         }
-        boolean hasTransparentSilhouette =
-                transparentEdgePixels >= Math.max(1, Math.round(edgePixels * 0.60f));
 
-        if (hasTransparentSilhouette) {
-            for (int i = 0; i < pixels.length; i++) {
-                pixels[i] = Color.argb(Color.alpha(pixels[i]), 255, 255, 255);
-            }
-            Bitmap mask = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-            mask.setPixels(pixels, 0, width, 0, 0, width, height);
-            return new BitmapDrawable(resources, mask);
+        // A transparent canvas already identifies the artwork without guessing a background.
+        if (edgePixelCount > 0
+                && transparentEdgePixels >= Math.max(1, Math.round(edgePixelCount * 0.60f))) {
+            return createWhiteAlphaMask(resources, sourcePixels, width, height, null);
         }
 
-        Class<?> monoFactoryClass = Class.forName(
-                "com.android.launcher3.icons.MonochromeIconFactory", true, mTargetClassLoader);
-        Constructor<?> monoConstructor = monoFactoryClass.getDeclaredConstructor(int.class);
-        monoConstructor.setAccessible(true);
-        int monoSize = Math.max(1, Math.min(512, Math.max(width, height)));
-        Object monoFactory = monoConstructor.newInstance(monoSize);
+        int[] reds = new int[edgePixelCount];
+        int[] greens = new int[edgePixelCount];
+        int[] blues = new int[edgePixelCount];
+        int sampleCount = 0;
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                if (x < edgeBand || x >= width - edgeBand
+                        || y < edgeBand || y >= height - edgeBand) {
+                    int pixel = sourcePixels[y * width + x];
+                    if (Color.alpha(pixel) > 16) {
+                        reds[sampleCount] = Color.red(pixel);
+                        greens[sampleCount] = Color.green(pixel);
+                        blues[sampleCount] = Color.blue(pixel);
+                        sampleCount++;
+                    }
+                }
+            }
+        }
+        if (sampleCount == 0) {
+            return createWhiteAlphaMask(resources, sourcePixels, width, height, null);
+        }
 
-        AdaptiveIconDrawable maskSource = new AdaptiveIconDrawable(
-                new ColorDrawable(Color.TRANSPARENT),
-                new BitmapDrawable(resources, bitmap));
-        monoFactoryClass.getMethod("wrap", AdaptiveIconDrawable.class)
-                .invoke(monoFactory, maskSource);
-        return (Drawable) monoFactory;
+        Arrays.sort(reds, 0, sampleCount);
+        Arrays.sort(greens, 0, sampleCount);
+        Arrays.sort(blues, 0, sampleCount);
+        int medianRed = reds[sampleCount / 2];
+        int medianGreen = greens[sampleCount / 2];
+        int medianBlue = blues[sampleCount / 2];
+
+        // Adapt the key tolerance to slight border noise/gradients without allowing a very
+        // colourful edge to turn most of the artwork transparent.
+        int[] borderDistances = new int[sampleCount];
+        int distanceIndex = 0;
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                if (x < edgeBand || x >= width - edgeBand
+                        || y < edgeBand || y >= height - edgeBand) {
+                    int pixel = sourcePixels[y * width + x];
+                    if (Color.alpha(pixel) > 16) {
+                        int dr = Color.red(pixel) - medianRed;
+                        int dg = Color.green(pixel) - medianGreen;
+                        int db = Color.blue(pixel) - medianBlue;
+                        borderDistances[distanceIndex++] = dr * dr + dg * dg + db * db;
+                    }
+                }
+            }
+        }
+        Arrays.sort(borderDistances);
+        int p90Index = Math.min(sampleCount - 1, (int) Math.ceil(sampleCount * 0.90d) - 1);
+        int borderVariation = (int) Math.sqrt(borderDistances[p90Index]);
+        int tolerance = Math.max(36, Math.min(96, borderVariation + 24));
+        int fadeStart = Math.max(8, tolerance / 4);
+        int toleranceSquared = tolerance * tolerance;
+
+        int[] monoPixels = new int[pixelCount];
+        for (int i = 0; i < pixelCount; i++) {
+            int pixel = sourcePixels[i];
+            int alpha = Color.alpha(pixel);
+            if (alpha == 0) {
+                monoPixels[i] = Color.TRANSPARENT;
+                continue;
+            }
+
+            int dr = Color.red(pixel) - medianRed;
+            int dg = Color.green(pixel) - medianGreen;
+            int db = Color.blue(pixel) - medianBlue;
+            int distanceSquared = dr * dr + dg * dg + db * db;
+            if (distanceSquared <= toleranceSquared) {
+                float distance = (float) Math.sqrt(distanceSquared);
+                float opacity;
+                if (distance <= fadeStart) {
+                    opacity = 0f;
+                } else {
+                    float t = Math.min(1f,
+                            (distance - fadeStart) / (float) (tolerance - fadeStart));
+                    opacity = t * t * (3f - 2f * t);
+                }
+                alpha = Math.round(alpha * opacity);
+            }
+            monoPixels[i] = Color.argb(alpha, 255, 255, 255);
+        }
+
+        Bitmap mask = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        mask.setPixels(monoPixels, 0, width, 0, 0, width, height);
+        return new BitmapDrawable(resources, mask);
+    }
+
+    private Drawable createWhiteAlphaMask(
+            Resources resources, int[] sourcePixels, int width, int height, int[] alphaOverride) {
+        int[] maskPixels = new int[sourcePixels.length];
+        for (int i = 0; i < sourcePixels.length; i++) {
+            int alpha = alphaOverride == null
+                    ? Color.alpha(sourcePixels[i]) : alphaOverride[i];
+            maskPixels[i] = Color.argb(alpha, 255, 255, 255);
+        }
+        Bitmap mask = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        mask.setPixels(maskPixels, 0, width, 0, 0, width, height);
+        return new BitmapDrawable(resources, mask);
     }
 
     private Context getIconLoadRequestContext(Object request) throws Exception {
