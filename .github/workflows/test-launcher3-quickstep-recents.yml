@@ -79,19 +79,19 @@ jobs:
           from pathlib import Path
           path = Path("src/com/android/launcher3/popup/WorkspaceLongPressOptions.kt")
           source = path.read_text()
-          marker = "object WorkspaceLongPressOptions {\\n"
+          marker = "object WorkspaceLongPressOptions {\n"
           if "private const val SYSTEM_LAUNCHER_PACKAGE" not in source:
               if source.count(marker) != 1:
                   raise SystemExit("WorkspaceLongPressOptions object declaration was not found exactly once")
               source = source.replace(
                   marker,
-                  marker + '\\n    private const val SYSTEM_LAUNCHER_PACKAGE = "com.android.launcher3"\\n',
+                  marker + '\n    private const val SYSTEM_LAUNCHER_PACKAGE = "com.android.launcher3"\n',
                   1,
               )
               path.write_text(source)
           PY
 
-          # Keep Quickstep recents but disable its duplicate app predictions in standalone mode.
+          # Retain Quickstep recents while disabling duplicated app predictions in standalone mode.
           python3 - <<'PY'
           from pathlib import Path
           path = Path("quickstep/src/com/android/launcher3/model/QuickstepModelDelegate.java")
@@ -105,9 +105,9 @@ jobs:
               source = source.replace(old, new, 1)
 
           replace_once(
-              "        super(context);\\n\\n        mIDP = idp;",
-              "        super(context);\\n\\n        mActive = !\\\"com.android.launcher3.standalone\\\".equals(context.getPackageName());\\n"
-              "        mIDP = idp;",
+              '        super(context);\n\n        mIDP = idp;',
+              '        super(context);\n\n        mActive = !"com.android.launcher3.standalone".equals(context.getPackageName());\n'
+              '        mIDP = idp;',
               "standalone activity flag",
           )
           replace_once(
@@ -116,31 +116,31 @@ jobs:
               "event producer registration",
           )
           replace_once(
-              "        mStatsManager = TextUtils.isEmpty(dbFileName)\\n"
+              "        mStatsManager = TextUtils.isEmpty(dbFileName)\n"
               "                ? null : context.getSystemService(StatsManager.class);",
-              "        mStatsManager = !mActive || TextUtils.isEmpty(dbFileName)\\n"
+              "        mStatsManager = !mActive || TextUtils.isEmpty(dbFileName)\n"
               "                ? null : context.getSystemService(StatsManager.class);",
               "snapshot callback service",
           )
           replace_once(
               "    public void loadAndAddExtraModelItems(@NonNull IntSparseArrayMap<ItemInfo> outLoadedItems) {",
-              "    public void loadAndAddExtraModelItems(@NonNull IntSparseArrayMap<ItemInfo> outLoadedItems) {\\n"
+              "    public void loadAndAddExtraModelItems(@NonNull IntSparseArrayMap<ItemInfo> outLoadedItems) {\n"
               "        if (!mActive) return;",
               "prediction item loading",
           )
           replace_once(
-              "    public void workspaceLoadComplete() {\\n        super.workspaceLoadComplete();",
-              "    public void workspaceLoadComplete() {\\n        if (!mActive) return;\\n        super.workspaceLoadComplete();",
+              "    public void workspaceLoadComplete() {\n        super.workspaceLoadComplete();",
+              "    public void workspaceLoadComplete() {\n        if (!mActive) return;\n        super.workspaceLoadComplete();",
               "workspace prediction initialization",
           )
           replace_once(
-              "    public void modelLoadComplete() {\\n        super.modelLoadComplete();",
-              "    public void modelLoadComplete() {\\n        if (!mActive) return;\\n        super.modelLoadComplete();",
+              "    public void modelLoadComplete() {\n        super.modelLoadComplete();",
+              "    public void modelLoadComplete() {\n        if (!mActive) return;\n        super.modelLoadComplete();",
               "snapshot logging",
           )
           replace_once(
-              "    public void validateData() {\\n        super.validateData();",
-              "    public void validateData() {\\n        if (!mActive) return;\\n        super.validateData();",
+              "    public void validateData() {\n        super.validateData();",
+              "    public void validateData() {\n        if (!mActive) return;\n        super.validateData();",
               "prediction refresh",
           )
           replace_once(
@@ -544,14 +544,14 @@ jobs:
           printf '%s' "$LAUNCHER9_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           chmod 600 "$KEYSTORE_PATH"
           test -s "$KEYSTORE_PATH"
-          keytool -list -keystore "$KEYSTORE_PATH" \\
-            -storepass "$LAUNCHER9_KEYSTORE_PASSWORD" \\
+          keytool -list -keystore "$KEYSTORE_PATH" \
+            -storepass "$LAUNCHER9_KEYSTORE_PASSWORD" \
             -alias "$LAUNCHER9_KEY_ALIAS" >/dev/null
 
-          java -jar gradle/wrapper/gradle-wrapper.jar assembleWithquickstepRelease --no-daemon --stacktrace \\
-            -Prelease.storeFile="$KEYSTORE_PATH" \\
-            -Prelease.storePassword="$LAUNCHER9_KEYSTORE_PASSWORD" \\
-            -Prelease.keyAlias="$LAUNCHER9_KEY_ALIAS" \\
+          java -jar gradle/wrapper/gradle-wrapper.jar assembleWithquickstepRelease --no-daemon --stacktrace \
+            -Prelease.storeFile="$KEYSTORE_PATH" \
+            -Prelease.storePassword="$LAUNCHER9_KEYSTORE_PASSWORD" \
+            -Prelease.keyAlias="$LAUNCHER9_KEY_ALIAS" \
             -Prelease.keyPassword="$LAUNCHER9_KEY_PASSWORD"
 
           APK="$(find build/outputs/apk/withquickstep/release -type f -name '*.apk' -print -quit)"
@@ -559,17 +559,17 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/dist"
           cp "$APK" "$GITHUB_WORKSPACE/dist/Launcher3-Standalone-Quickstep-Recents.apk"
 
-          "$ANDROID_HOME/build-tools/37.0.0/apksigner" sign \\
-            --v1-signing-enabled false \\
-            --v2-signing-enabled true \\
-            --v3-signing-enabled true \\
-            --ks "$KEYSTORE_PATH" \\
-            --ks-key-alias "$LAUNCHER9_KEY_ALIAS" \\
-            --ks-pass env:LAUNCHER9_KEYSTORE_PASSWORD \\
-            --key-pass env:LAUNCHER9_KEY_PASSWORD \\
-            --out "$RUNNER_TEMP/Launcher3-Standalone-Quickstep-Recents-signed.apk" \\
+          "$ANDROID_HOME/build-tools/37.0.0/apksigner" sign \
+            --v1-signing-enabled false \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --ks "$KEYSTORE_PATH" \
+            --ks-key-alias "$LAUNCHER9_KEY_ALIAS" \
+            --ks-pass env:LAUNCHER9_KEYSTORE_PASSWORD \
+            --key-pass env:LAUNCHER9_KEY_PASSWORD \
+            --out "$RUNNER_TEMP/Launcher3-Standalone-Quickstep-Recents-signed.apk" \
             "$GITHUB_WORKSPACE/dist/Launcher3-Standalone-Quickstep-Recents.apk"
-          mv "$RUNNER_TEMP/Launcher3-Standalone-Quickstep-Recents-signed.apk" \\
+          mv "$RUNNER_TEMP/Launcher3-Standalone-Quickstep-Recents-signed.apk" \
             "$GITHUB_WORKSPACE/dist/Launcher3-Standalone-Quickstep-Recents.apk"
 
           VERIFY_OUTPUT="$("$ANDROID_HOME/build-tools/37.0.0/apksigner" verify --verbose --print-certs "$GITHUB_WORKSPACE/dist/Launcher3-Standalone-Quickstep-Recents.apk")"
