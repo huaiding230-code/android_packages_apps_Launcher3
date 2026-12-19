@@ -333,7 +333,6 @@ public final class MainActivity extends Activity {
                     mPreviewBitmap = imported;
                     mNewIconFile = importedFile;
                     mIconPreview.setImageDrawable(new BitmapDrawable(getResources(), imported));
-                    mUserModifiedEditor = true;
                     mImportingIcon = false;
                     mChooseButton.setEnabled(true);
                     if (oldPreview != null && oldPreview != imported && !oldPreview.isRecycled()) {
