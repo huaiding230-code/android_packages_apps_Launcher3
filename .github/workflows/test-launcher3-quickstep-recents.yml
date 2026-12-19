@@ -63,12 +63,18 @@ jobs:
           set -euo pipefail
           cd "$GITHUB_WORKSPACE/standalone"
           SOURCE="$GITHUB_WORKSPACE/launcher-source"
+          BASE_QUICKSTEP_RES="$RUNNER_TEMP/launcher3-base-quickstep-res"
+          mkdir -p "$BASE_QUICKSTEP_RES"
+          cp quickstep/res/drawable/floating_dismiss_background.xml "$BASE_QUICKSTEP_RES/"
+          cp quickstep/res/drawable/floating_dismiss_ic_close.xml "$BASE_QUICKSTEP_RES/"
 
           # Keep the Android 17 Gradle/prebuilt framework base; replace only Launcher3 sources.
           for DIR in src res quickstep modules shared dagger protos protos_overrides src_plugins; do
             rm -rf "$DIR"
             cp -a "$SOURCE/$DIR" "$DIR"
           done
+          mkdir -p quickstep/res/drawable
+          cp "$BASE_QUICKSTEP_RES/"*.xml quickstep/res/drawable/
           cp "$SOURCE/AndroidManifest.xml" AndroidManifest.xml
           cp "$SOURCE/AndroidManifest-common.xml" AndroidManifest-common.xml
           cp "$SOURCE/proguard.flags" proguard.flags
@@ -168,6 +174,33 @@ jobs:
           if not required.is_file():
               raise SystemExit("LineageOS base strings were not included in the overlay")
           print(f"Prepared {copied} LineageOS/custom resource files; skipped {skipped} duplicate entries.")
+          PY
+
+          # Match ISystemUiProxy to the actual LineageOS 24.0 framework contract.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("platform_frameworks_libs/systemui_shared/src/com/android/systemui/shared/recents/ISystemUiProxy.aidl")
+          source = path.read_text()
+          marker = "    oneway void setHomeRotationEnabled(boolean enabled) = 45;"
+          addition = (
+              marker + "\n\n"
+              "    /** Notifies SystemUI of a long press KeyEvent. */\n"
+              "    oneway void onLongPressKeyEvent(int keycode, int displayId) = 46;"
+          )
+          if source.count(marker) != 1:
+              raise SystemExit("ISystemUiProxy home rotation transaction did not match exactly once")
+          source = source.replace(marker, addition, 1)
+          marker = "    // Next id = 63"
+          addition = (
+              "    /** Notifies SystemUI of a double tap to sleep event. */\n"
+              "    oneway void onSleepEvent(in MotionEvent event) = 63;\n\n"
+              "    // Next id = 64"
+          )
+          if source.count(marker) != 1:
+              raise SystemExit("ISystemUiProxy transaction tail did not match exactly once")
+          source = source.replace(marker, addition, 1)
+          path.write_text(source)
           PY
 
           # Strip platform-only featureFlag metadata from Quickstep permissions.
@@ -306,6 +339,23 @@ jobs:
                   1,
               )
               path.write_text(source)
+          PY
+
+          # Adapt TaskbarManagerImplWrapper to the pinned LooperExecutor/Guava submit API.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          path = Path("quickstep/src/com/android/launcher3/taskbar/TaskbarManagerImplWrapper.kt")
+          source = path.read_text()
+          old = "getTaskbarUiThread().submit(Callable { provider(impl) }).get()"
+          new = "getTaskbarUiThread().submit<T> { provider(impl) }.get()"
+          if source.count(old) != 1:
+              raise SystemExit("TaskbarManagerImplWrapper Callable submission did not match exactly once")
+          source = source.replace(old, new, 1)
+          old_import = "import java.util.concurrent.Callable\n"
+          if source.count(old_import) != 1:
+              raise SystemExit("TaskbarManagerImplWrapper Callable import did not match exactly once")
+          path.write_text(source.replace(old_import, "", 1))
           PY
 
           # Keep Quickstep recents, but disable only the duplicate App Prediction subsystem.
@@ -672,7 +722,7 @@ jobs:
           # also supplies overlay resources (including lineage_strings.xml) in res/.
           # Include those resources in the withquickstep variant instead of silently omitting them.
           old_quickstep_res = "res.srcDirs += ['res_merged', 'quickstep/res']"
-          new_quickstep_res = "res.srcDirs += ['res_merged', 'quickstep/res', 'lineage-res']"
+          new_quickstep_res = "res.srcDirs += ['res_merged', 'quickstep/res', 'lineage-res']\n            aidl.srcDirs += ['platform_frameworks_libs/systemui_shared/src']"
           if text.count(old_quickstep_res) != 1:
               raise SystemExit("Could not locate the Quickstep resource source set")
           text = text.replace(old_quickstep_res, new_quickstep_res)
@@ -813,6 +863,10 @@ jobs:
           # Confirm the independent app editor plus Quickstep recents components.
           grep -q 'QuickstepLauncher' standalone/AndroidManifest.xml
           test -f quickstep/src/com/android/quickstep/TouchInteractionService.kt
+          test -s quickstep/res/drawable/floating_dismiss_background.xml
+          test -s quickstep/res/drawable/floating_dismiss_ic_close.xml
+          grep -q 'onLongPressKeyEvent(int keycode, int displayId) = 46' platform_frameworks_libs/systemui_shared/src/com/android/systemui/shared/recents/ISystemUiProxy.aidl
+          grep -q 'onSleepEvent(in MotionEvent event) = 63' platform_frameworks_libs/systemui_shared/src/com/android/systemui/shared/recents/ISystemUiProxy.aidl
           test -f src/com/android/launcher3/popup/AppIconEditor.java
           test -f src/com/android/launcher3/icons/AppIconOverrides.java
           test -s modules/widgetpicker/src/com/android/launcher3/widgetpicker/ui/ViewModel.kt
