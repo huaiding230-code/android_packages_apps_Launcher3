@@ -27,12 +27,28 @@ jobs:
           java-version: '21'
 
       - name: Set up Gradle 9.5.1
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
         with:
           gradle-version: '9.5.1'
 
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v4
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          mkdir -p "$SDK_ROOT"
+          curl -fsSL https://dl.google.com/android/cli/latest/linux_x86_64/install.sh | bash
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.local/bin:$PATH"
+          yes | android --sdk="$SDK_ROOT" sdk install platforms/android-37.0 build-tools/37.0.0 platform-tools || true
+          if [ ! -e "$SDK_ROOT/platforms/android-37" ]; then
+            ln -s android-37.0 "$SDK_ROOT/platforms/android-37"
+          fi
+          test -d "$SDK_ROOT/platforms/android-37"
+          test -x "$SDK_ROOT/build-tools/37.0.0/apksigner"
+          test -x "$SDK_ROOT/build-tools/37.0.0/aapt"
 
       - name: Build signed LSPosed module
         env:
@@ -42,11 +58,6 @@ jobs:
           LAUNCHER9_KEY_PASSWORD: ${{ secrets.LAUNCHER9_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          yes | sdkmanager --licenses >/dev/null || true
-          sdkmanager "platforms;android-37.0" "build-tools;37.0.0"
-          if [ ! -e "$ANDROID_HOME/platforms/android-37" ]; then
-            ln -s android-37.0 "$ANDROID_HOME/platforms/android-37"
-          fi
           test -d "$ANDROID_HOME/platforms/android-37"
           test -x "$ANDROID_HOME/build-tools/37.0.0/apksigner"
 

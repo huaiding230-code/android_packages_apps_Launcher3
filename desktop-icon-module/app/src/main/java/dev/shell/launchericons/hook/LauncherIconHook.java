@@ -19,13 +19,11 @@ import android.os.ParcelFileDescriptor;
 import android.os.UserHandle;
 import android.util.Log;
 import android.view.View;
-import android.view.ViewGroup;
 import android.widget.ImageView;
 import android.widget.TextView;
 
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
-import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -265,7 +263,7 @@ public final class LauncherIconHook extends XposedModule {
                         List<?> current = (List<?>) chain.getArg(0);
                         ArrayList<Object> updated = new ArrayList<>(
                                 current == null ? Collections.emptyList() : current);
-                        updated.add(0, createComposeEditItem(
+                        updated.add(Math.min(1, updated.size()), createComposeEditItem(
                                 popup, popupContainerClass, popupItemConstructor,
                                 function0Class, fixedCategory, classLoader,
                                 iconResId, labelResId));
@@ -377,7 +375,7 @@ public final class LauncherIconHook extends XposedModule {
                             List<?> current = (List<?>) chain.getArg(1);
                             ArrayList<Object> updated = new ArrayList<>(
                                     current == null ? Collections.emptyList() : current);
-                            updated.add(0, editShortcut);
+                            updated.add(Math.min(1, updated.size()), editShortcut);
                             patchedArgs = new Object[] {chain.getArg(0), updated};
                         }
                     } catch (Throwable error) {

@@ -18,13 +18,11 @@ import android.os.ParcelFileDescriptor;
 import android.os.UserHandle;
 import android.view.Gravity;
 import android.view.WindowManager;
-import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.TextView;
 import android.widget.Toast;
 
 import java.io.FileOutputStream;
@@ -77,11 +75,13 @@ public final class MainActivity extends Activity {
         }
 
         setTitle(R.string.app_name);
-        TextView loading = new TextView(this);
-        loading.setText(R.string.loading_editor);
-        loading.setGravity(Gravity.CENTER);
-        setContentView(loading);
-        resizeEditorWindow();
+        if (getWindow() != null) {
+            WindowManager.LayoutParams params = getWindow().getAttributes();
+            params.alpha = 0f;
+            params.dimAmount = 0f;
+            params.flags &= ~WindowManager.LayoutParams.FLAG_DIM_BEHIND;
+            getWindow().setAttributes(params);
+        }
     }
 
     @Override
@@ -263,6 +263,7 @@ public final class MainActivity extends Activity {
         params.width = Math.max(dp(280), windowWidth);
         params.height = WindowManager.LayoutParams.WRAP_CONTENT;
         params.gravity = Gravity.CENTER;
+        params.alpha = 1f;
         params.dimAmount = 0.32f;
         params.flags |= WindowManager.LayoutParams.FLAG_DIM_BEHIND;
         getWindow().setAttributes(params);

@@ -21,7 +21,10 @@ public final class LauncherIconApplication extends Application
 
     public static void setServiceReadyListener(ServiceReadyListener listener) {
         sServiceReadyListener = listener;
-        dispatchServiceReady(listener, sService);
+        XposedService service = sService;
+        if (listener != null && service != null) {
+            listener.onServiceReady();
+        }
     }
 
     public static void clearServiceReadyListener(ServiceReadyListener listener) {
