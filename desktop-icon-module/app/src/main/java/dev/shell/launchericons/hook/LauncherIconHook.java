@@ -793,7 +793,6 @@ public final class LauncherIconHook extends XposedModule {
         // Select the most common colour on the outer edge, not a per-channel median.
         // This makes the actual largest edge-colour area determine the background key.
         final int channelShift = 4; // 16 levels per channel; 4096 colour buckets.
-        final int channelMask = 0x0F;
         int[] edgeHistogram = new int[1 << 12];
         int opaqueEdgePixels = 0;
         for (int y = 0; y < height; y++) {
