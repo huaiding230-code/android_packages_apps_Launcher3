@@ -108,13 +108,20 @@ public class PackageUpdatedTask implements ModelUpdateTask {
         }
 
         final HashMap<String, List<LauncherActivityInfo>> activitiesLists = new HashMap<>();
-        if (!standaloneLauncher) {
-            for (String packageName : mPackages) {
-                iconCache.updateIconsForPkg(packageName, mUser);
-                activitiesLists.put(packageName, appsList.updatePackage(context, packageName, mUser));
+        for (String packageName : mPackages) {
+            iconCache.updateIconsForPkg(packageName, mUser);
+            List<LauncherActivityInfo> updatedActivities =
+                    appsList.updatePackage(context, packageName, mUser);
+            activitiesLists.put(packageName, updatedActivities);
+            if (standaloneLauncher) {
+                appsList.data.stream()
+                        .filter(app -> app.user.equals(mUser)
+                                && app.getTargetComponent() != null
+                                && packageName.equals(app.getTargetComponent().getPackageName()))
+                        .forEach(app -> AppIconOverrides.apply(context, app));
             }
-            taskController.bindApplicationsIfNeeded();
         }
+        taskController.bindApplicationsIfNeeded();
 
         final IntSet removedShortcuts = new IntSet();
         // Shortcuts to keep even if the corresponding app was removed

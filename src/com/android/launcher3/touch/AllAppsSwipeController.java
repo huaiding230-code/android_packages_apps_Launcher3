@@ -30,14 +30,11 @@ import static com.android.launcher3.states.StateAnimationConfig.ANIM_SCRIM_FADE;
 import static com.android.launcher3.states.StateAnimationConfig.ANIM_VERTICAL_PROGRESS;
 import static com.android.launcher3.states.StateAnimationConfig.ANIM_WORKSPACE_SCALE;
 
-import android.content.ActivityNotFoundException;
-import android.content.Intent;
 import android.view.MotionEvent;
 import android.view.animation.Interpolator;
 
 import com.android.app.animation.Interpolators;
 import com.android.launcher3.AbstractFloatingView;
-import com.android.launcher3.BuildConfig;
 import com.android.launcher3.Launcher;
 import com.android.launcher3.LauncherState;
 import com.android.launcher3.states.StateAnimationConfig;
@@ -46,12 +43,6 @@ import com.android.launcher3.states.StateAnimationConfig;
  * TouchController to switch between NORMAL and ALL_APPS state.
  */
 public class AllAppsSwipeController extends AbstractStateChangeTouchController {
-
-    private static final String SYSTEM_LAUNCHER_PACKAGE = "com.android.launcher3";
-    private static final String STANDALONE_PACKAGE = "com.android.launcher3.standalone";
-
-    private boolean mDelegatingToSystemLauncher;
-    private float mDelegatedSwipeDistance;
 
     private static final float ALL_APPS_SCRIM_VISIBLE_THRESHOLD = 0.1f;
     private static final float ALL_APPS_STAGGERED_FADE_THRESHOLD = 0.5f;
@@ -65,50 +56,6 @@ public class AllAppsSwipeController extends AbstractStateChangeTouchController {
 
     public AllAppsSwipeController(Launcher l) {
         super(l, SingleAxisSwipeDetector.VERTICAL);
-    }
-
-    @Override
-    public void onDragStart(boolean start, float startDisplacement) {
-        if (BuildConfig.APPLICATION_ID.equals(STANDALONE_PACKAGE)
-                && mLauncher.isInState(NORMAL) && startDisplacement < 0) {
-            mDelegatingToSystemLauncher = true;
-            mDelegatedSwipeDistance = 0f;
-            return;
-        }
-        super.onDragStart(start, startDisplacement);
-    }
-
-    @Override
-    public boolean onDrag(float displacement) {
-        if (mDelegatingToSystemLauncher) {
-            mDelegatedSwipeDistance = displacement;
-            return true;
-        }
-        return super.onDrag(displacement);
-    }
-
-    @Override
-    public void onDragEnd(float velocity) {
-        if (mDelegatingToSystemLauncher) {
-            boolean shouldOpenSystemAllApps =
-                    mDelegatedSwipeDistance <= -getShiftRange() * 0.5f
-                            || (mDetector.isFling(velocity)
-                                    && mSwipeDirection.isPositive(velocity));
-            mDelegatingToSystemLauncher = false;
-            mDelegatedSwipeDistance = 0f;
-            if (shouldOpenSystemAllApps) {
-                Intent intent = new Intent(Intent.ACTION_ALL_APPS)
-                        .setPackage(SYSTEM_LAUNCHER_PACKAGE);
-                try {
-                    mLauncher.startActivity(intent);
-                } catch (ActivityNotFoundException e) {
-                    android.util.Log.e("AllAppsSwipeController",
-                            "System Trebuchet does not expose ACTION_ALL_APPS", e);
-                }
-            }
-            return;
-        }
-        super.onDragEnd(velocity);
     }
 
     @Override
