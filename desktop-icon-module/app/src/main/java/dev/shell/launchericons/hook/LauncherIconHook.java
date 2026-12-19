@@ -50,6 +50,7 @@ public final class LauncherIconHook extends XposedModule {
     private static final String SOURCE_HOOK_ID = "trebuchet-icon-source-override";
     private static final String EXTRA_EDIT_COMPONENT = "dev.shell.launchericons.EDIT_COMPONENT";
     private static final String EXTRA_EDIT_USER_HASH = "dev.shell.launchericons.EDIT_USER_HASH";
+    private static final String EXTRA_EDIT_LABEL = "dev.shell.launchericons.EDIT_LABEL";
     private static final String MODULE_PACKAGE = "dev.shell.launchericons";
     private static final String MODULE_ACTIVITY =
             "dev.shell.launchericons.MainActivity";
@@ -463,10 +464,19 @@ public final class LauncherIconHook extends XposedModule {
         Context context = originalView.getContext();
         if (context == null) return null;
 
+        String label = "";
+        try {
+            Object title = itemInfo.getClass().getField("title").get(itemInfo);
+            if (title != null) label = title.toString();
+        } catch (NoSuchFieldException ignored) {
+            // The editor resolves the authoritative label asynchronously if unavailable here.
+        }
+
         return new PopupIdentity(
                 (ComponentName) componentObject,
                 (UserHandle) userObject,
-                context);
+                context,
+                label);
     }
 
     private void closePopupFromRow(View clickedView) {
@@ -490,6 +500,7 @@ public final class LauncherIconHook extends XposedModule {
         intent.setClassName(MODULE_PACKAGE, MODULE_ACTIVITY);
         intent.putExtra(EXTRA_EDIT_COMPONENT, identity.component.flattenToString());
         intent.putExtra(EXTRA_EDIT_USER_HASH, identity.user.hashCode());
+        intent.putExtra(EXTRA_EDIT_LABEL, identity.label);
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         identity.context.startActivity(intent);
     }
@@ -498,11 +509,14 @@ public final class LauncherIconHook extends XposedModule {
         final ComponentName component;
         final UserHandle user;
         final Context context;
+        final String label;
 
-        PopupIdentity(ComponentName component, UserHandle user, Context context) {
+        PopupIdentity(
+                ComponentName component, UserHandle user, Context context, String label) {
             this.component = component;
             this.user = user;
             this.context = context;
+            this.label = label;
         }
     }
 
