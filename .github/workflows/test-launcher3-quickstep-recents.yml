@@ -211,8 +211,8 @@ jobs:
           aidl = Path("standalone-aidl/com/android/internal/util/ScreenshotRequest.aidl")
           aidl.parent.mkdir(parents=True, exist_ok=True)
           aidl.write_text(
-              "package com.android.internal.util;\\n"
-              "parcelable ScreenshotRequest;\\n"
+              "package com.android.internal.util;\n"
+              "parcelable ScreenshotRequest;\n"
           )
           PY
 
