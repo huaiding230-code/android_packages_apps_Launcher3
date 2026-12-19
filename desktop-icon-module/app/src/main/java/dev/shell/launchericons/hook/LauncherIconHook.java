@@ -844,37 +844,64 @@ public final class LauncherIconHook extends XposedModule {
         int fadeStart = Math.max(8, tolerance / 4);
         int toleranceSquared = tolerance * tolerance;
 
+        // Flood-fill only the border-connected background. This avoids deleting artwork
+        // details that happen to share the same colour as the background (for example yellow
+        // details inside a black-backed logo).
+        boolean[] background = new boolean[pixelCount];
+        int[] queue = new int[pixelCount];
+        int head = 0;
+        int tail = 0;
+        for (int y = 0; y < height; y++) {
+            for (int x = 0; x < width; x++) {
+                if (x != 0 && x != width - 1 && y != 0 && y != height - 1) continue;
+                int index = y * width + x;
+                if (!background[index]
+                        && isBackgroundPixel(sourcePixels[index], medianRed, medianGreen,
+                                medianBlue, toleranceSquared)) {
+                    background[index] = true;
+                    queue[tail++] = index;
+                }
+            }
+        }
+        while (head < tail) {
+            int index = queue[head++];
+            int x = index % width;
+            int y = index / width;
+            for (int dy = -1; dy <= 1; dy++) {
+                for (int dx = -1; dx <= 1; dx++) {
+                    if (dx == 0 && dy == 0) continue;
+                    int nx = x + dx;
+                    int ny = y + dy;
+                    if (nx < 0 || nx >= width || ny < 0 || ny >= height) continue;
+                    int next = ny * width + nx;
+                    if (!background[next]
+                            && isBackgroundPixel(sourcePixels[next], medianRed, medianGreen,
+                                    medianBlue, toleranceSquared)) {
+                        background[next] = true;
+                        queue[tail++] = next;
+                    }
+                }
+            }
+        }
+
         int[] monoPixels = new int[pixelCount];
         for (int i = 0; i < pixelCount; i++) {
-            int pixel = sourcePixels[i];
-            int alpha = Color.alpha(pixel);
-            if (alpha == 0) {
-                monoPixels[i] = Color.TRANSPARENT;
-                continue;
-            }
-
-            int dr = Color.red(pixel) - medianRed;
-            int dg = Color.green(pixel) - medianGreen;
-            int db = Color.blue(pixel) - medianBlue;
-            int distanceSquared = dr * dr + dg * dg + db * db;
-            if (distanceSquared <= toleranceSquared) {
-                float distance = (float) Math.sqrt(distanceSquared);
-                float opacity;
-                if (distance <= fadeStart) {
-                    opacity = 0f;
-                } else {
-                    float t = Math.min(1f,
-                            (distance - fadeStart) / (float) (tolerance - fadeStart));
-                    opacity = t * t * (3f - 2f * t);
-                }
-                alpha = Math.round(alpha * opacity);
-            }
+            int alpha = background[i] ? 0 : Color.alpha(sourcePixels[i]);
             monoPixels[i] = Color.argb(alpha, 255, 255, 255);
         }
 
         Bitmap mask = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         mask.setPixels(monoPixels, 0, width, 0, 0, width, height);
         return new BitmapDrawable(resources, mask);
+    }
+
+    private boolean isBackgroundPixel(
+            int pixel, int red, int green, int blue, int toleranceSquared) {
+        if (Color.alpha(pixel) <= 16) return true;
+        int dr = Color.red(pixel) - red;
+        int dg = Color.green(pixel) - green;
+        int db = Color.blue(pixel) - blue;
+        return dr * dr + dg * dg + db * db <= toleranceSquared;
     }
 
     private Drawable createWhiteAlphaMask(
