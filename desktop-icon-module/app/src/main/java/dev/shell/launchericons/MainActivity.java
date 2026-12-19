@@ -51,16 +51,13 @@ public final class MainActivity extends Activity {
     private final Handler mMainHandler = new Handler(Looper.getMainLooper());
     private final ExecutorService mIoExecutor = Executors.newSingleThreadExecutor();
     private final LauncherIconApplication.ServiceReadyListener mServiceReadyListener =
-            this::openPendingEditor;
+            this::processPendingIconImport;
 
     private String mPendingEditComponent;
     private String mPendingEditLabel;
     private UserHandle mPendingEditUser;
     private Bitmap mPendingEditDefaultIcon;
-    private int mServiceRetries;
     private boolean mEditorReady;
-    private boolean mRemoteReady;
-    private boolean mRemoteSyncStarted;
     private boolean mImportingIcon;
     private boolean mDestroyed;
 
@@ -141,49 +138,12 @@ public final class MainActivity extends Activity {
         super.onDestroy();
     }
 
-    private void openPendingEditor() {
-        if (mRemoteReady || mRemoteSyncStarted || isFinishing() || isDestroyed()) return;
-        XposedService service = LauncherIconApplication.getService();
-        if (service == null) { retryServiceConnection(); return; }
-        mRemoteSyncStarted = true;
-        mIoExecutor.execute(() -> {
-            try {
-                if ((service.getFrameworkProperties() & XposedService.PROP_CAP_REMOTE) == 0) {
-                    mMainHandler.post(() -> {
-                        mRemoteSyncStarted = false;
-                        retryServiceConnection();
-                    });
-                    return;
-                }
-                // Establish remote storage availability for save/reset operations only.
-                // The title and icon have already been supplied by Trebuchet's in-memory cache.
-                service.getRemotePreferences(PREFS_GROUP);
-                mMainHandler.post(this::onRemoteReady);
-            } catch (Throwable error) {
-                mMainHandler.post(() -> {
-                    mRemoteSyncStarted = false;
-                    if (!mDestroyed && !isFinishing()) {
-                        Toast.makeText(this, "LSPosed 配置同步失败，编辑界面仍可关闭",
-                                Toast.LENGTH_LONG).show();
-                    }
-                });
-            }
-        });
+    private void processPendingIconImport() {
+        Uri pending = mPendingPickedUri;
+        if (pending == null || mDestroyed || isFinishing() || mImportingIcon) return;
+        mPendingPickedUri = null;
+        importPickedIcon(pending);
     }
-
-
-
-    private void retryServiceConnection() {
-        if (mDestroyed || isFinishing() || mRemoteReady) return;
-        if (mServiceRetries++ < 24) {
-            mMainHandler.postDelayed(this::openPendingEditor, 250);
-        } else if (mServiceRetries == 25) {
-            Toast.makeText(this, "LSPosed 服务尚未就绪，编辑界面已打开",
-                    Toast.LENGTH_LONG).show();
-        }
-    }
-
-
 
     private void buildEditorUi(String initialLabel, Drawable initialIcon) {
         LinearLayout root = new LinearLayout(this);
@@ -266,17 +226,6 @@ public final class MainActivity extends Activity {
         resizeEditorWindow();
     }
 
-    private void onRemoteReady() {
-        mRemoteSyncStarted = false;
-        if (mDestroyed || isFinishing()) return;
-        mRemoteReady = true;
-        if (mPendingPickedUri != null) {
-            Uri pending = mPendingPickedUri;
-            mPendingPickedUri = null;
-            importPickedIcon(pending);
-        }
-    }
-
     private Drawable defaultEditorIcon() {
         if (mPendingEditDefaultIcon != null && !mPendingEditDefaultIcon.isRecycled()) {
             return new BitmapDrawable(getResources(), mPendingEditDefaultIcon);
@@ -337,9 +286,13 @@ public final class MainActivity extends Activity {
     private void importPickedIcon(Uri uri) {
         if (!mEditorReady || mImportingIcon || uri == null) return;
         XposedService service = LauncherIconApplication.getService();
-        if (service == null || !mRemoteReady) {
+        if (service == null) {
             mPendingPickedUri = uri;
             Toast.makeText(this, "LSPosed 服务连接后会继续导入", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if ((service.getFrameworkProperties() & XposedService.PROP_CAP_REMOTE) == 0) {
+            Toast.makeText(this, "LSPosed 远端存储不可用", Toast.LENGTH_SHORT).show();
             return;
         }
 
@@ -440,8 +393,8 @@ public final class MainActivity extends Activity {
     private void saveOverride() {
         try {
             XposedService service = LauncherIconApplication.getService();
-            if (service == null || !mRemoteReady) {
-                Toast.makeText(this, "LSPosed 配置尚未就绪", Toast.LENGTH_SHORT).show();
+            if (service == null) {
+                Toast.makeText(this, "LSPosed 服务暂不可用", Toast.LENGTH_SHORT).show();
                 return;
             }
             AppEntry entry = mEditingEntry;
@@ -476,8 +429,8 @@ public final class MainActivity extends Activity {
     private void resetOverride() {
         try {
             XposedService service = LauncherIconApplication.getService();
-            if (service == null || !mRemoteReady) {
-                Toast.makeText(this, "LSPosed 配置尚未就绪", Toast.LENGTH_SHORT).show();
+            if (service == null) {
+                Toast.makeText(this, "LSPosed 服务暂不可用", Toast.LENGTH_SHORT).show();
                 return;
             }
             AppEntry entry = mEditingEntry;
