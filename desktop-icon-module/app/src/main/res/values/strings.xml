@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Trebuchet 图标与名称</string>
+    <string name="app_name">图标编辑</string>
     <string name="module_description">只修改系统 Trebuchet 的应用图标和名称。</string>
     <string name="editor_name_hint">应用名称</string>
     <string name="choose_icon">选择图标</string>
