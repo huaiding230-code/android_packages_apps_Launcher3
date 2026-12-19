@@ -120,18 +120,20 @@ jobs:
               lines.remove(line)
 
           callback = [
-              "        // Custom widgets",
-              "        lifeCycle.addCloseable(",
-              "            customWidgetManager.addWidgetRefreshCallback {",
-              '                model.reloadIfActive("custom-widgets-refresh")',
-              "            }",
-              "        )",
+              "        // Custom widgets are owned by the system Trebuchet in standalone mode.",
+              "        if (!isStandaloneLauncher()) {",
+              "            lifeCycle.addCloseable(",
+              "                customWidgetManager.addWidgetRefreshCallback {",
+              '                    model.reloadIfActive("custom-widgets-refresh")',
+              "                }",
+              "            )",
+              "        }",
           ]
           if lines.count(callback[0]) != 1:
-              raise SystemExit("ModelInitializer custom-widget callback was not found exactly once")
+              raise SystemExit("ModelInitializer standalone custom-widget callback was not found exactly once")
           callback_start = lines.index(callback[0])
           if lines[callback_start:callback_start + len(callback)] != callback:
-              raise SystemExit("ModelInitializer custom-widget callback did not match expected source")
+              raise SystemExit("ModelInitializer standalone custom-widget callback did not match expected source")
           del lines[callback_start:callback_start + len(callback)]
           if callback_start < len(lines) and lines[callback_start] == "":
               del lines[callback_start]
