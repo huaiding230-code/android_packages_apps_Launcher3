@@ -196,6 +196,56 @@ jobs:
           print("Removed unsupported Android featureFlag attributes from 3 Quickstep permissions.")
           PY
 
+          # The standalone SDK exposes only public framework resources. Quickstep's
+          # all-apps blur and widget-picker color aliases otherwise resolve into the
+          # unavailable androidprv color table. Give these three upstream colors app-owned
+          # names, retaining the exact Android 17 dynamiccolors light/dark values.
+          python3 - <<'PY'
+          from pathlib import Path
+
+          colors = Path("quickstep/res/values/colors.xml")
+          source = colors.read_text()
+          replacements = (
+              ("<color name=\"blur_shade_panel_fg\">@color/shade_panel_fg</color>",
+               "<color name=\"blur_shade_panel_fg\">@color/quickstep_private_shade_panel_fg</color>"),
+              ("<color name=\"blur_shade_panel_bg\">@color/shade_panel_bg</color>",
+               "<color name=\"blur_shade_panel_bg\">@color/quickstep_private_shade_panel_bg</color>"),
+              ("@color/shade_panel_scrim_color", "@color/quickstep_private_shade_panel_scrim"),
+          )
+          for old, new in replacements:
+              expected = 2 if old == "@color/shade_panel_scrim_color" else 1
+              count = source.count(old)
+              if count != expected:
+                  raise SystemExit(f"Quickstep colors replacement expected {expected} matches, got {count}: {old}")
+              source = source.replace(old, new)
+          colors.write_text(source)
+
+          styles = Path("quickstep/res/values/styles.xml")
+          source = styles.read_text()
+          old = "@color/shade_panel_scrim_color"
+          if source.count(old) != 1:
+              raise SystemExit("Quickstep AllAppsBlurStyle scrim reference did not match exactly once")
+          styles.write_text(source.replace(old, "@color/quickstep_private_shade_panel_scrim", 1))
+
+          values = Path("quickstep/res/values/standalone_framework_color_fallbacks.xml")
+          values.write_text("""<?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="quickstep_private_shade_panel_fg">#E6FFFFFF</color>
+              <color name="quickstep_private_shade_panel_bg">#523C4043</color>
+              <color name="quickstep_private_shade_panel_scrim">#99000000</color>
+          </resources>
+          """)
+          night = Path("quickstep/res/values-night/standalone_framework_color_fallbacks.xml")
+          night.write_text("""<?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="quickstep_private_shade_panel_fg">#E6E3E3E6</color>
+              <color name="quickstep_private_shade_panel_bg">#8A1B1B1F</color>
+              <color name="quickstep_private_shade_panel_scrim">#99000000</color>
+          </resources>
+          """)
+          print("Mapped 3 private framework shade colors to app-owned equivalents.")
+          PY
+
           # Restore the system launcher package constant required by the baseline settings action.
           python3 - <<'PY'
           from pathlib import Path
