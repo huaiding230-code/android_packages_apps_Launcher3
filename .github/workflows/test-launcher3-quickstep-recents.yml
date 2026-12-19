@@ -379,7 +379,7 @@ jobs:
           source = path.read_text()
           old = (
               "    override fun <T> getFromImplSync(provider: (TaskbarManagerImpl) -> T): T =\n"
-              "        getTaskbarUiThread().submit<T> { provider(impl) }.get()"
+              "        getTaskbarUiThread().submit(Callable { provider(impl) }).get()"
           )
           new = (
               "    override fun <T> getFromImplSync(provider: (TaskbarManagerImpl) -> T): T {\n"
