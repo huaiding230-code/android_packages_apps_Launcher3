@@ -49,7 +49,8 @@ public final class LauncherIconHook extends XposedModule {
     private static final String CACHE_HOOK_ID = "trebuchet-icon-label-override";
     private static final String SOURCE_HOOK_ID = "trebuchet-icon-source-override";
     private static final String EXTRA_EDIT_COMPONENT = "dev.shell.launchericons.EDIT_COMPONENT";
-    private static final String EXTRA_EDIT_USER_HASH = "dev.shell.launchericons.EDIT_USER_HASH";
+    private static final String EXTRA_EDIT_USER = "dev.shell.launchericons.EDIT_USER";
+    private static final String EXTRA_EDIT_ICON = "dev.shell.launchericons.EDIT_ICON";
     private static final String EXTRA_EDIT_LABEL = "dev.shell.launchericons.EDIT_LABEL";
     private static final String MODULE_PACKAGE = "dev.shell.launchericons";
     private static final String MODULE_ACTIVITY =
@@ -476,7 +477,31 @@ public final class LauncherIconHook extends XposedModule {
                 (ComponentName) componentObject,
                 (UserHandle) userObject,
                 context,
-                label);
+                label,
+                getPopupIconBitmap(itemInfo));
+    }
+
+    private Bitmap getPopupIconBitmap(Object itemInfo) {
+        try {
+            Object bitmapInfo = itemInfo.getClass().getField("bitmap").get(itemInfo);
+            Object icon = bitmapInfo.getClass().getField("icon").get(bitmapInfo);
+            if (!(icon instanceof Bitmap)) return null;
+
+            Bitmap source = (Bitmap) icon;
+            int width = source.getWidth();
+            int height = source.getHeight();
+            int largest = Math.max(width, height);
+            if (largest <= 96) return source;
+
+            float scale = 96f / largest;
+            return Bitmap.createScaledBitmap(
+                    source,
+                    Math.max(1, Math.round(width * scale)),
+                    Math.max(1, Math.round(height * scale)),
+                    true);
+        } catch (Throwable ignored) {
+            return null;
+        }
     }
 
     private void closePopupFromRow(View clickedView) {
@@ -498,9 +523,13 @@ public final class LauncherIconHook extends XposedModule {
     private void launchModuleEditor(PopupIdentity identity) {
         Intent intent = new Intent();
         intent.setClassName(MODULE_PACKAGE, MODULE_ACTIVITY);
+        mObservedUsers.put(identity.user.hashCode(), identity.user);
         intent.putExtra(EXTRA_EDIT_COMPONENT, identity.component.flattenToString());
-        intent.putExtra(EXTRA_EDIT_USER_HASH, identity.user.hashCode());
+        intent.putExtra(EXTRA_EDIT_USER, identity.user);
         intent.putExtra(EXTRA_EDIT_LABEL, identity.label);
+        if (identity.iconBitmap != null) {
+            intent.putExtra(EXTRA_EDIT_ICON, identity.iconBitmap);
+        }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         identity.context.startActivity(intent);
     }
@@ -510,13 +539,16 @@ public final class LauncherIconHook extends XposedModule {
         final UserHandle user;
         final Context context;
         final String label;
+        final Bitmap iconBitmap;
 
         PopupIdentity(
-                ComponentName component, UserHandle user, Context context, String label) {
+                ComponentName component, UserHandle user, Context context,
+                String label, Bitmap iconBitmap) {
             this.component = component;
             this.user = user;
             this.context = context;
             this.label = label;
+            this.iconBitmap = iconBitmap;
         }
     }
 

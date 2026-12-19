@@ -8,8 +8,6 @@ import android.util.Size;
 import android.content.ComponentName;
 import android.content.Intent;
 import android.content.SharedPreferences;
-import android.content.pm.LauncherActivityInfo;
-import android.content.pm.LauncherApps;
 import android.graphics.Bitmap;
 import android.graphics.drawable.BitmapDrawable;
 import android.graphics.drawable.Drawable;
@@ -44,8 +42,10 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_PICK_ICON = 7102;
     private static final String EXTRA_EDIT_COMPONENT =
             "dev.shell.launchericons.EDIT_COMPONENT";
-    private static final String EXTRA_EDIT_USER_HASH =
-            "dev.shell.launchericons.EDIT_USER_HASH";
+    private static final String EXTRA_EDIT_USER =
+            "dev.shell.launchericons.EDIT_USER";
+    private static final String EXTRA_EDIT_ICON =
+            "dev.shell.launchericons.EDIT_ICON";
     private static final String EXTRA_EDIT_LABEL =
             "dev.shell.launchericons.EDIT_LABEL";
 
@@ -56,12 +56,11 @@ public final class MainActivity extends Activity {
 
     private String mPendingEditComponent;
     private String mPendingEditLabel;
-    private int mPendingEditUserHash = Integer.MIN_VALUE;
+    private UserHandle mPendingEditUser;
+    private Bitmap mPendingEditDefaultIcon;
     private int mServiceRetries;
     private boolean mEditorLoading;
     private boolean mEditorReady;
-    private boolean mNameEdited;
-    private boolean mApplyingLoadedName;
     private boolean mImportingIcon;
     private boolean mDestroyed;
 
@@ -87,16 +86,15 @@ public final class MainActivity extends Activity {
 
         mPendingEditComponent = intent.getStringExtra(EXTRA_EDIT_COMPONENT);
         mPendingEditLabel = intent.getStringExtra(EXTRA_EDIT_LABEL);
-        mPendingEditUserHash = intent.getIntExtra(
-                EXTRA_EDIT_USER_HASH, Integer.MIN_VALUE);
+        mPendingEditUser = intent.getParcelableExtra(EXTRA_EDIT_USER, UserHandle.class);
+        mPendingEditDefaultIcon = intent.getParcelableExtra(EXTRA_EDIT_ICON, Bitmap.class);
         if (mPendingEditComponent == null || mPendingEditComponent.isEmpty()
-                || mPendingEditUserHash == Integer.MIN_VALUE) {
+                || mPendingEditUser == null) {
             finish();
             return;
         }
 
         setTitle(R.string.app_name);
-        buildEditorUi(mPendingEditLabel);
     }
 
     @Override
@@ -152,43 +150,19 @@ public final class MainActivity extends Activity {
                 ComponentName target = ComponentName.unflattenFromString(mPendingEditComponent);
                 if (target == null) throw new IllegalArgumentException("Invalid component");
 
-                LauncherApps launcherApps = getSystemService(LauncherApps.class);
-                if (launcherApps == null) {
-                    throw new IllegalStateException("LauncherApps unavailable");
-                }
-
-                UserHandle selectedUser = null;
-                for (UserHandle user : launcherApps.getProfiles()) {
-                    if (user.hashCode() == mPendingEditUserHash) {
-                        selectedUser = user;
-                        break;
-                    }
-                }
-                if (selectedUser == null) {
-                    throw new IllegalStateException("Profile unavailable");
-                }
-
-                LauncherActivityInfo selectedActivity = null;
-                for (LauncherActivityInfo activity :
-                        launcherApps.getActivityList(target.getPackageName(), selectedUser)) {
-                    if (target.equals(activity.getComponentName())) {
-                        selectedActivity = activity;
-                        break;
-                    }
-                }
-                if (selectedActivity == null) {
-                    throw new IllegalStateException("App unavailable");
-                }
-
-                AppEntry entry = new AppEntry(selectedActivity, selectedUser);
+                UserHandle selectedUser = mPendingEditUser;
+                AppEntry entry = new AppEntry(target, selectedUser);
                 SharedPreferences prefs = service.getRemotePreferences(PREFS_GROUP);
                 String base = configBase(entry);
                 String currentName = prefs.getString("label:" + base, entry.label);
                 String iconFile = prefs.getString("icon:" + base, null);
                 Drawable currentIcon = loadSavedIcon(service, iconFile);
+                if (currentIcon == null && mPendingEditDefaultIcon != null
+                        && !mPendingEditDefaultIcon.isRecycled()) {
+                    currentIcon = new BitmapDrawable(getResources(), mPendingEditDefaultIcon);
+                }
                 if (currentIcon == null) {
-                    currentIcon = entry.activityInfo.getBadgedIcon(
-                            getResources().getDisplayMetrics().densityDpi);
+                    currentIcon = getDrawable(android.R.drawable.sym_def_app_icon);
                 }
 
                 EditorData data = new EditorData(entry, currentName, currentIcon);
@@ -216,7 +190,7 @@ public final class MainActivity extends Activity {
         }
     }
 
-    private void buildEditorUi(String initialLabel) {
+    private void buildEditorUi(String initialLabel, Drawable initialIcon) {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(14), dp(10), dp(14), dp(10));
@@ -226,18 +200,6 @@ public final class MainActivity extends Activity {
         mNameInput.setTextSize(16);
         mNameInput.setHint(R.string.editor_name_hint);
         mNameInput.setText(initialLabel == null ? "" : initialLabel);
-        mNameInput.addTextChangedListener(new android.text.TextWatcher() {
-            @Override
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-
-            @Override
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-                if (!mApplyingLoadedName) mNameEdited = true;
-            }
-
-            @Override
-            public void afterTextChanged(android.text.Editable s) {}
-        });
         root.addView(mNameInput, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(48)));
 
@@ -251,7 +213,8 @@ public final class MainActivity extends Activity {
 
         mIconPreview = new ImageView(this);
         mIconPreview.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        mIconPreview.setImageResource(android.R.drawable.sym_def_app_icon);
+        mIconPreview.setImageDrawable(initialIcon != null
+                ? initialIcon : getDrawable(android.R.drawable.sym_def_app_icon));
         iconRow.addView(mIconPreview, new LinearLayout.LayoutParams(dp(36), dp(36)));
 
         mChooseButton = new Button(this);
@@ -278,7 +241,6 @@ public final class MainActivity extends Activity {
         mResetButton.setTextSize(12);
         mResetButton.setMinWidth(0);
         mResetButton.setPadding(dp(3), 0, dp(3), 0);
-        mResetButton.setEnabled(false);
         mResetButton.setOnClickListener(view -> resetOverride());
         actions.addView(mResetButton, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.MATCH_PARENT, 1f));
@@ -299,7 +261,6 @@ public final class MainActivity extends Activity {
         mConfirmButton.setTextSize(12);
         mConfirmButton.setMinWidth(0);
         mConfirmButton.setPadding(dp(3), 0, dp(3), 0);
-        mConfirmButton.setEnabled(false);
         mConfirmButton.setOnClickListener(view -> saveOverride());
         LinearLayout.LayoutParams confirmParams = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.MATCH_PARENT, 1f);
@@ -315,15 +276,8 @@ public final class MainActivity extends Activity {
         if (mDestroyed || isFinishing()) return;
 
         mEditingEntry = data.entry;
-        if (!mNameEdited) {
-            mApplyingLoadedName = true;
-            mNameInput.setText(data.name);
-            mApplyingLoadedName = false;
-        }
-        mIconPreview.setImageDrawable(data.icon);
+        buildEditorUi(data.name, data.icon);
         mEditorReady = true;
-        mResetButton.setEnabled(true);
-        mConfirmButton.setEnabled(true);
 
         if (mPendingPickedUri != null) {
             Uri pending = mPendingPickedUri;
@@ -514,7 +468,7 @@ public final class MainActivity extends Activity {
             String name = mNameInput.getText().toString().trim();
 
             SharedPreferences.Editor editor = prefs.edit();
-            if (name.isEmpty() || name.equals(entry.label)) {
+            if (name.isEmpty()) {
                 editor.remove("label:" + base);
             } else {
                 editor.putString("label:" + base, name);
@@ -571,16 +525,12 @@ public final class MainActivity extends Activity {
     }
 
     private static final class AppEntry {
-        final LauncherActivityInfo activityInfo;
         final UserHandle user;
         final ComponentName component;
-        final String label;
 
-        AppEntry(LauncherActivityInfo info, UserHandle user) {
-            this.activityInfo = info;
+        AppEntry(ComponentName component, UserHandle user) {
             this.user = user;
-            this.component = info.getComponentName();
-            this.label = info.getLabel().toString();
+            this.component = component;
         }
     }
 }
