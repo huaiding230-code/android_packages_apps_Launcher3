@@ -64,17 +64,20 @@ jobs:
           cd "$GITHUB_WORKSPACE/standalone"
           SOURCE="$GITHUB_WORKSPACE/launcher-source"
           BASE_QUICKSTEP_RES="$RUNNER_TEMP/launcher3-base-quickstep-res"
-          mkdir -p "$BASE_QUICKSTEP_RES"
+          mkdir -p "$BASE_QUICKSTEP_RES/values"
           cp quickstep/res/drawable/floating_dismiss_background.xml "$BASE_QUICKSTEP_RES/"
           cp quickstep/res/drawable/floating_dismiss_ic_close.xml "$BASE_QUICKSTEP_RES/"
+          cp quickstep/res/values/wm_shell_config.xml "$BASE_QUICKSTEP_RES/values/"
+          cp quickstep/res/values/wm_shell_dimens.xml "$BASE_QUICKSTEP_RES/values/"
 
           # Keep the Android 17 Gradle/prebuilt framework base; replace only Launcher3 sources.
           for DIR in src res quickstep modules shared dagger protos protos_overrides src_plugins; do
             rm -rf "$DIR"
             cp -a "$SOURCE/$DIR" "$DIR"
           done
-          mkdir -p quickstep/res/drawable
+          mkdir -p quickstep/res/drawable quickstep/res/values
           cp "$BASE_QUICKSTEP_RES/"*.xml quickstep/res/drawable/
+          cp "$BASE_QUICKSTEP_RES/values/"*.xml quickstep/res/values/
           cp "$SOURCE/AndroidManifest.xml" AndroidManifest.xml
           cp "$SOURCE/AndroidManifest-common.xml" AndroidManifest-common.xml
           cp "$SOURCE/proguard.flags" proguard.flags
@@ -949,6 +952,9 @@ jobs:
           test -f quickstep/src/com/android/quickstep/TouchInteractionService.kt
           test -s quickstep/res/drawable/floating_dismiss_background.xml
           test -s quickstep/res/drawable/floating_dismiss_ic_close.xml
+          grep -q 'to_desktop_animation_duration_ms' quickstep/res/values/wm_shell_config.xml
+          grep -q 'drag_zone_bubble_fold' quickstep/res/values/wm_shell_dimens.xml
+          grep -q 'drag_zone_bubble_tablet' quickstep/res/values/wm_shell_dimens.xml
           grep -q 'onLongPressKeyEvent(int keycode, int displayId) = 46' platform_frameworks_libs/systemui_shared/src/com/android/systemui/shared/recents/ISystemUiProxy.aidl
           grep -q 'onSleepEvent(in MotionEvent event) = 63' platform_frameworks_libs/systemui_shared/src/com/android/systemui/shared/recents/ISystemUiProxy.aidl
           test -s standalone-aidl/com/android/systemui/shared/recents/ISystemUiProxy.aidl
