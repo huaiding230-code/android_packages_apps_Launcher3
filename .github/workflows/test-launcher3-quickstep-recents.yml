@@ -81,7 +81,12 @@ jobs:
           import xml.etree.ElementTree as ET
 
           source = Path("../launcher-source/res")
-          base_dirs = [Path("res_merged"), Path("quickstep/res")]
+          base_dirs = [
+              Path("res_merged"),
+              Path("quickstep/res"),
+              Path("platform_frameworks_libs/frameworks_libs_systemui/dynamiccolors/res"),
+              Path("platform_frameworks_libs/settingslib_theme_res/res"),
+          ]
           overlay = Path("lineage-res")
           if not source.is_dir() or not all(p.is_dir() for p in base_dirs):
               raise SystemExit("Resource source directories are incomplete")
@@ -189,6 +194,23 @@ jobs:
               raise SystemExit(f"Unexpected Quickstep feature-gated permissions: {sorted(names)}")
           for node in gated:
               node.attrib.pop(android + "featureFlag", None)
+          widget_components = {
+              "com.android.launcher3.QuickstepWidgetPickerActivity",
+              "com.android.launcher3.QuickstepAddItemActivity",
+          }
+          app = root.find("application")
+          removed = set()
+          for node in list(app):
+              name = node.get(android + "name")
+              if node.tag == "activity" and name in widget_components:
+                  removed.add(name)
+                  app.remove(node)
+          if removed != widget_components:
+              raise SystemExit(f"Quickstep widget activities did not match expected names: {sorted(removed)}")
+          for node in list(root):
+              name = node.get(android + "name", "")
+              if node.tag == "permission" and name.endswith(".permission.START_WIDGET_PICKER_ACTIVITY"):
+                  root.remove(node)
           ET.register_namespace("android", "http://schemas.android.com/apk/res/android")
           ET.register_namespace("tools", "http://schemas.android.com/tools")
           ET.indent(tree, space="    ")
@@ -213,7 +235,7 @@ jobs:
               ("@androidprv:color/shade_panel_scrim_color", "@color/quickstep_private_shade_panel_scrim"),
           )
           for old, new in replacements:
-              expected = 2 if old == "@color/shade_panel_scrim_color" else 1
+              expected = 2 if old == "@androidprv:color/shade_panel_scrim_color" else 1
               count = source.count(old)
               if count != expected:
                   raise SystemExit(f"Quickstep colors replacement expected {expected} matches, got {count}: {old}")
@@ -263,9 +285,10 @@ jobs:
               path.write_text(source)
           PY
 
-          # Retain Quickstep recents while disabling duplicated app predictions in standalone mode.
+          # Keep Quickstep recents, but disable only the duplicate App Prediction subsystem.
           python3 - <<'PY'
           from pathlib import Path
+
           path = Path("quickstep/src/com/android/launcher3/model/QuickstepModelDelegate.java")
           source = path.read_text()
 
@@ -277,49 +300,109 @@ jobs:
               source = source.replace(old, new, 1)
 
           replace_once(
-              '        super(context);\n\n        mIDP = idp;',
-              '        super(context);\n\n        mActive = !"com.android.launcher3.standalone".equals(context.getPackageName());\n'
-              '        mIDP = idp;',
-              "standalone activity flag",
+              "    private final StatsManager mStatsManager;\n\n    protected boolean mActive = true;",
+              "    private final StatsManager mStatsManager;\n"
+              "    private final boolean mPredictionsEnabled;\n\n"
+              "    protected boolean mActive = true;",
+              "separate prediction and lifecycle state",
+          )
+          replace_once(
+              "        super(context);\n\n        mIDP = idp;",
+              "        super(context);\n\n"
+              "        mPredictionsEnabled = !\"com.android.launcher3.standalone\".equals(context.getPackageName());\n"
+              "        mIDP = idp;",
+              "standalone prediction policy",
           )
           replace_once(
               "        StatsLogCompatManager.LOGS_CONSUMER.add(mAppEventProducer);",
-              "        if (mActive) StatsLogCompatManager.LOGS_CONSUMER.add(mAppEventProducer);",
-              "event producer registration",
-          )
-          replace_once(
-              "        mStatsManager = TextUtils.isEmpty(dbFileName)\n"
-              "                ? null : context.getSystemService(StatsManager.class);",
-              "        mStatsManager = !mActive || TextUtils.isEmpty(dbFileName)\n"
-              "                ? null : context.getSystemService(StatsManager.class);",
-              "snapshot callback service",
+              "        if (mPredictionsEnabled) StatsLogCompatManager.LOGS_CONSUMER.add(mAppEventProducer);",
+              "prediction event registration",
           )
           replace_once(
               "    public void loadAndAddExtraModelItems(@NonNull IntSparseArrayMap<ItemInfo> outLoadedItems) {",
               "    public void loadAndAddExtraModelItems(@NonNull IntSparseArrayMap<ItemInfo> outLoadedItems) {\n"
-              "        if (!mActive) return;",
-              "prediction item loading",
+              "        if (!mPredictionsEnabled) return;",
+              "prediction items",
           )
           replace_once(
-              "    public void workspaceLoadComplete() {\n        super.workspaceLoadComplete();",
-              "    public void workspaceLoadComplete() {\n        if (!mActive) return;\n        super.workspaceLoadComplete();",
-              "workspace prediction initialization",
-          )
-          replace_once(
-              "    public void modelLoadComplete() {\n        super.modelLoadComplete();",
-              "    public void modelLoadComplete() {\n        if (!mActive) return;\n        super.modelLoadComplete();",
-              "snapshot logging",
-          )
-          replace_once(
-              "    public void validateData() {\n        super.validateData();",
-              "    public void validateData() {\n        if (!mActive) return;\n        super.validateData();",
-              "prediction refresh",
+              "    public void validateData() {\n"
+              "        super.validateData();\n"
+              "        mAllPredictionAppsState.requestPredictionUpdate();\n"
+              "    }",
+              "    public void validateData() {\n"
+              "        super.validateData();\n"
+              "        if (mPredictionsEnabled) mAllPredictionAppsState.requestPredictionUpdate();\n"
+              "    }",
+              "prediction refresh while preserving base validation",
           )
           replace_once(
               "        StatsLogCompatManager.LOGS_CONSUMER.remove(mAppEventProducer);",
-              "        if (mActive) StatsLogCompatManager.LOGS_CONSUMER.remove(mAppEventProducer);",
-              "event producer cleanup",
+              "        if (mPredictionsEnabled) StatsLogCompatManager.LOGS_CONSUMER.remove(mAppEventProducer);",
+              "prediction event cleanup",
           )
+          replace_once(
+              "        destroyPredictors();\n    }\n\n    private void destroyPredictors()",
+              "        if (mPredictionsEnabled) destroyPredictors();\n    }\n\n    private void destroyPredictors()",
+              "prediction state cleanup",
+          )
+          replace_once(
+              "    private void recreatePredictors() {\n"
+              "        destroyPredictors();\n"
+              "        if (!mActive) {",
+              "    private void recreatePredictors() {\n"
+              "        if (!mActive || !mPredictionsEnabled) {",
+              "predictor registration gate",
+          )
+          replace_once(
+              "        if (!mActive || !mPredictionsEnabled) {\n"
+              "            return;\n"
+              "        }\n\n"
+              "        mAllPredictionAppsState.registerPredictor(mContext,",
+              "        if (!mActive || !mPredictionsEnabled) {\n"
+              "            return;\n"
+              "        }\n"
+              "        destroyPredictors();\n\n"
+              "        mAllPredictionAppsState.registerPredictor(mContext,",
+              "destroy old predictors only when enabled",
+          )
+          replace_once(
+              "    private void recreateHotseatPredictor() {\n"
+              "        mHotseatPredictionState.destroyPredictor();\n"
+              "        if (mActive) {\n"
+              "            registerHotseatPredictor(mContext);\n"
+              "        }\n"
+              "    }",
+              "    private void recreateHotseatPredictor() {\n"
+              "        if (mActive && mPredictionsEnabled) {\n"
+              "            mHotseatPredictionState.destroyPredictor();\n"
+              "            registerHotseatPredictor(mContext);\n"
+              "        }\n"
+              "    }",
+              "hotseat prediction recreation",
+          )
+          replace_once(
+              "    void onAppTargetEvent(AppTargetEvent event, int client) {\n"
+              "        PredictorState state = client == CONTAINER_ALL_APPS_PREDICTION",
+              "    void onAppTargetEvent(AppTargetEvent event, int client) {\n"
+              "        if (!mActive || !mPredictionsEnabled) return;\n"
+              "        PredictorState state = client == CONTAINER_ALL_APPS_PREDICTION",
+              "prediction event forwarding",
+          )
+
+          # mActive remains true until destroy(); unrelated lifecycle and snapshot work must run.
+          for signature in (
+              "    public void workspaceLoadComplete() {",
+              "    public void modelLoadComplete() {",
+              "    public void validateData() {",
+          ):
+              start = source.index(signature)
+              end = source.find("\n    }", start)
+              if end < 0:
+                  raise SystemExit(f"Could not locate end of lifecycle callback: {signature}")
+              body = source[start:end]
+              if "if (!mActive) return;" in body:
+                  raise SystemExit(f"Lifecycle callback was incorrectly short-circuited: {signature}")
+
           path.write_text(source)
           PY
 
@@ -352,6 +435,12 @@ jobs:
                   path.rmdir()
           if not all((picker_dir / name).is_file() for name in keep):
               raise SystemExit("Required no-op widget-picker interface files are missing")
+          (picker_dir / "WidgetPickerProgressHandler.kt").write_text("""package com.android.launcher3.widgetpicker
+
+interface WidgetPickerProgressHandler {
+    fun onProgress(progress: Float) {}
+}
+""")
 
           # ModelInitializer otherwise injects CustomWidgetManager even with widgets disabled.
           model = Path("src/com/android/launcher3/model/ModelInitializer.kt")
@@ -695,6 +784,11 @@ jobs:
           test -f quickstep/src/com/android/quickstep/TouchInteractionService.kt
           test -f src/com/android/launcher3/popup/AppIconEditor.java
           test -f src/com/android/launcher3/icons/AppIconOverrides.java
+          test -s src/com/android/launcher3/widgetpicker/WidgetPickerProgressHandler.kt
+          grep -q 'mPredictionsEnabled' quickstep/src/com/android/launcher3/model/QuickstepModelDelegate.java
+          ! grep -q 'if (!mActive) return;' quickstep/src/com/android/launcher3/model/QuickstepModelDelegate.java
+          ! grep -q 'QuickstepWidgetPickerActivity' quickstep/AndroidManifest.xml
+          ! grep -q 'QuickstepAddItemActivity' quickstep/AndroidManifest.xml
           ! grep -q 'WidgetPickerActivity' standalone/AndroidManifest.xml
           ! grep -q 'AppWidgetsRestoredReceiver' standalone/AndroidManifest.xml
           ! grep -q 'AddItemActivity' standalone/AndroidManifest.xml
@@ -768,6 +862,9 @@ jobs:
           printf '%s\n' "$MANIFEST" | grep -q 'com.android.quickstep.TouchInteractionService'
           printf '%s\n' "$MANIFEST" | grep -q 'com.android.quickstep.RecentsActivity'
           printf '%s\n' "$MANIFEST" | grep -q 'android.intent.action.QUICKSTEP_SERVICE'
+          ! printf '%s\n' "$MANIFEST" | grep -q 'QuickstepWidgetPickerActivity'
+          ! printf '%s\n' "$MANIFEST" | grep -q 'QuickstepAddItemActivity'
+          ! printf '%s\n' "$MANIFEST" | grep -q 'com.android.launcher3.widgetpicker.WidgetPickerActivity'
 
           echo "Quickstep recents test APK verified."
           sha256sum "$GITHUB_WORKSPACE/dist/Launcher3-Standalone-Quickstep-Recents.apk" | tee "$GITHUB_WORKSPACE/dist/SHA256SUMS.txt"
