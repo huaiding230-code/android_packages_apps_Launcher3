@@ -1,5 +1,7 @@
 package dev.shell.launchericons;
 
+import android.app.Activity;
+
 import android.graphics.BitmapFactory;
 import android.graphics.ImageDecoder;
 import android.util.Size;
