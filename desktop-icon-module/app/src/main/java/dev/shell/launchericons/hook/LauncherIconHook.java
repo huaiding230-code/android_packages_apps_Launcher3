@@ -1,5 +1,6 @@
 package dev.shell.launchericons.hook;
 
+import android.app.ActivityOptions;
 import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
@@ -531,7 +532,9 @@ public final class LauncherIconHook extends XposedModule {
             intent.putExtra(EXTRA_EDIT_ICON, identity.iconBitmap);
         }
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        identity.context.startActivity(intent);
+        ActivityOptions options = ActivityOptions.makeBasic()
+                .setShareIdentityEnabled(true);
+        identity.context.startActivity(intent, options.toBundle());
     }
 
     private static final class PopupIdentity {

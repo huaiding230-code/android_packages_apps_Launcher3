@@ -78,6 +78,10 @@ public final class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle state) {
         super.onCreate(state);
+        if (!"com.android.launcher3".equals(getLaunchedFromPackage())) {
+            finish();
+            return;
+        }
         Intent intent = getIntent();
         if (intent == null) {
             finish();
