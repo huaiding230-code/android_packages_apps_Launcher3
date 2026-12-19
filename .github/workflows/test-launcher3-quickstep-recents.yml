@@ -749,10 +749,9 @@ jobs:
               "'proguard.flags'",
               "'proguard.flags', 'standalone/aconfig_proguard.flags'",
           )
-          text = text.replace(
-              "            minifyEnabled false\n            shrinkResources false\n            debuggable false",
-              "            minifyEnabled true\n            shrinkResources true\n            debuggable false",
-          )
+          # Retain #92 Release behavior: reflection and non-final resource IDs require this.
+          if "            minifyEnabled false\n            shrinkResources false\n            debuggable false" not in text:
+              raise SystemExit("Standalone Release minification differs from the successful #92 base")
           build.write_text(text)
 
           props = Path("gradle.properties")
