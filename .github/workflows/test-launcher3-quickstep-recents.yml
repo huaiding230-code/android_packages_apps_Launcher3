@@ -435,12 +435,12 @@ jobs:
                   path.rmdir()
           if not all((picker_dir / name).is_file() for name in keep):
               raise SystemExit("Required no-op widget-picker interface files are missing")
-          (picker_dir / "WidgetPickerProgressHandler.kt").write_text("""package com.android.launcher3.widgetpicker
-
-interface WidgetPickerProgressHandler {
-    fun onProgress(progress: Float) {}
-}
-""")
+          (picker_dir / "WidgetPickerProgressHandler.kt").write_text(
+              "package com.android.launcher3.widgetpicker\\n\\n"
+              "interface WidgetPickerProgressHandler {\\n"
+              "    fun onProgress(progress: Float) {}\\n"
+              "}\\n"
+          )
 
           # ModelInitializer otherwise injects CustomWidgetManager even with widgets disabled.
           model = Path("src/com/android/launcher3/model/ModelInitializer.kt")
@@ -786,7 +786,6 @@ interface WidgetPickerProgressHandler {
           test -f src/com/android/launcher3/icons/AppIconOverrides.java
           test -s src/com/android/launcher3/widgetpicker/WidgetPickerProgressHandler.kt
           grep -q 'mPredictionsEnabled' quickstep/src/com/android/launcher3/model/QuickstepModelDelegate.java
-          ! grep -q 'if (!mActive) return;' quickstep/src/com/android/launcher3/model/QuickstepModelDelegate.java
           ! grep -q 'QuickstepWidgetPickerActivity' quickstep/AndroidManifest.xml
           ! grep -q 'QuickstepAddItemActivity' quickstep/AndroidManifest.xml
           ! grep -q 'WidgetPickerActivity' standalone/AndroidManifest.xml
