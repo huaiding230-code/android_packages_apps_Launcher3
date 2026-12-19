@@ -602,6 +602,9 @@ jobs:
 
           # SettingsLib widgets are not bundled into the standalone APK.
           # Use the existing AndroidX preference fragment and keep the app theme.
+          python3 - <<'PY'
+          from pathlib import Path
+
           settings = Path("src/com/android/launcher3/settings/SettingsActivity.java")
           text = settings.read_text()
 
