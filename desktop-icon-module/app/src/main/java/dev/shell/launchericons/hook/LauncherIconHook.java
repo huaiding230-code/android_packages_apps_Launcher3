@@ -29,7 +29,6 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
@@ -762,196 +761,50 @@ public final class LauncherIconHook extends XposedModule {
      * themed-icon pipeline, so the wallpaper-derived system background replaces the source
      * image's black/yellow/white/etc. background.
      */
-    private Drawable buildMonochromeLayer(Resources resources, Bitmap bitmap) {
+    private Drawable buildMonochromeLayer(Resources resources, Bitmap bitmap) throws Exception {
         int width = bitmap.getWidth();
         int height = bitmap.getHeight();
-        int pixelCount = width * height;
-        int[] sourcePixels = new int[pixelCount];
-        bitmap.getPixels(sourcePixels, 0, width, 0, 0, width, height);
+        int[] pixels = new int[width * height];
+        bitmap.getPixels(pixels, 0, width, 0, 0, width, height);
 
+        // A real transparent canvas already describes the foreground exactly. Keep that alpha
+        // mask rather than running luminance conversion, which could erase dark artwork.
         int edgeBand = Math.max(1, Math.min(6, Math.min(width, height) / 24));
-        int edgePixelCount = 0;
+        int edgePixels = 0;
         int transparentEdgePixels = 0;
         for (int y = 0; y < height; y++) {
             for (int x = 0; x < width; x++) {
                 if (x < edgeBand || x >= width - edgeBand
                         || y < edgeBand || y >= height - edgeBand) {
-                    edgePixelCount++;
-                    if (Color.alpha(sourcePixels[y * width + x]) <= 16) {
+                    edgePixels++;
+                    if (Color.alpha(pixels[y * width + x]) <= 16) {
                         transparentEdgePixels++;
                     }
                 }
             }
         }
-
-        // Transparent source artwork already carries an exact foreground mask.
-        if (edgePixelCount > 0
-                && transparentEdgePixels >= Math.max(1, Math.round(edgePixelCount * 0.60f))) {
-            return createWhiteAlphaMask(resources, sourcePixels, width, height);
+        if (edgePixels > 0
+                && transparentEdgePixels >= Math.max(1, Math.round(edgePixels * 0.60f))) {
+            return createWhiteAlphaMask(resources, pixels, width, height);
         }
 
-        // Select the most common colour on the outer edge, not a per-channel median.
-        // This makes the actual largest edge-colour area determine the background key.
-        final int channelShift = 4; // 16 levels per channel; 4096 colour buckets.
-        int[] edgeHistogram = new int[1 << 12];
-        int opaqueEdgePixels = 0;
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                if (x < edgeBand || x >= width - edgeBand
-                        || y < edgeBand || y >= height - edgeBand) {
-                    int pixel = sourcePixels[y * width + x];
-                    if (Color.alpha(pixel) <= 16) continue;
-                    int key = ((Color.red(pixel) >> channelShift) << 8)
-                            | ((Color.green(pixel) >> channelShift) << 4)
-                            | (Color.blue(pixel) >> channelShift);
-                    edgeHistogram[key]++;
-                    opaqueEdgePixels++;
-                }
-            }
-        }
-        if (opaqueEdgePixels == 0) {
-            return createWhiteAlphaMask(resources, sourcePixels, width, height);
-        }
+        // For opaque images, use Launcher3's own monochrome conversion without any custom
+        // colour-keying or flood-fill. Its built-in luminance/edge-polarity logic determines
+        // the foreground mask, while ThemeController supplies the wallpaper-derived background.
+        Class<?> monoFactoryClass = Class.forName(
+                "com.android.launcher3.icons.MonochromeIconFactory",
+                true, mTargetClassLoader);
+        Constructor<?> monoConstructor = monoFactoryClass.getDeclaredConstructor(int.class);
+        monoConstructor.setAccessible(true);
+        int monoSize = Math.max(1, Math.min(512, Math.max(width, height)));
+        Object monoFactory = monoConstructor.newInstance(monoSize);
 
-        int dominantKey = 0;
-        int dominantCount = 0;
-        for (int key = 0; key < edgeHistogram.length; key++) {
-            if (edgeHistogram[key] > dominantCount) {
-                dominantKey = key;
-                dominantCount = edgeHistogram[key];
-            }
-        }
-
-        // Calculate the exact average RGB of the dominant edge-colour bucket.
-        long redSum = 0;
-        long greenSum = 0;
-        long blueSum = 0;
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                if (x < edgeBand || x >= width - edgeBand
-                        || y < edgeBand || y >= height - edgeBand) {
-                    int pixel = sourcePixels[y * width + x];
-                    if (Color.alpha(pixel) <= 16) continue;
-                    int key = ((Color.red(pixel) >> channelShift) << 8)
-                            | ((Color.green(pixel) >> channelShift) << 4)
-                            | (Color.blue(pixel) >> channelShift);
-                    if (key == dominantKey) {
-                        redSum += Color.red(pixel);
-                        greenSum += Color.green(pixel);
-                        blueSum += Color.blue(pixel);
-                    }
-                }
-            }
-        }
-        int backgroundRed = (int) (redSum / dominantCount);
-        int backgroundGreen = (int) (greenSum / dominantCount);
-        int backgroundBlue = (int) (blueSum / dominantCount);
-
-        // Base the tolerance only on the dominant colour cluster. Colours belonging to
-        // other edge artwork must not inflate the tolerance and erase the centre of the icon.
-        int[] dominantDistances = new int[dominantCount];
-        int distanceCount = 0;
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                if (x < edgeBand || x >= width - edgeBand
-                        || y < edgeBand || y >= height - edgeBand) {
-                    int pixel = sourcePixels[y * width + x];
-                    if (Color.alpha(pixel) <= 16) continue;
-                    int key = ((Color.red(pixel) >> channelShift) << 8)
-                            | ((Color.green(pixel) >> channelShift) << 4)
-                            | (Color.blue(pixel) >> channelShift);
-                    if (key != dominantKey) continue;
-                    int dr = Color.red(pixel) - backgroundRed;
-                    int dg = Color.green(pixel) - backgroundGreen;
-                    int db = Color.blue(pixel) - backgroundBlue;
-                    dominantDistances[distanceCount++] = dr * dr + dg * dg + db * db;
-                }
-            }
-        }
-        Arrays.sort(dominantDistances);
-        int p90 = dominantDistances[Math.min(distanceCount - 1,
-                (int) Math.ceil(distanceCount * 0.90d) - 1)];
-        int tolerance = Math.max(20, Math.min(48, (int) Math.sqrt(p90) + 12));
-        int toleranceSquared = tolerance * tolerance;
-
-        // Remove only the dominant edge colour connected to the image border.
-        // Four-way connectivity prevents diagonal gaps from opening a path through artwork.
-        // Transparent pixels are deliberately NOT traversable here: otherwise a transparent
-        // hole could connect the border to an identical-coloured detail in the centre.
-        boolean[] background = new boolean[pixelCount];
-        int[] queue = new int[pixelCount];
-        int head = 0;
-        int tail = 0;
-        for (int y = 0; y < height; y++) {
-            for (int x = 0; x < width; x++) {
-                if (x != 0 && x != width - 1 && y != 0 && y != height - 1) continue;
-                int index = y * width + x;
-                if (isDominantBackgroundPixel(sourcePixels[index],
-                        backgroundRed, backgroundGreen, backgroundBlue, toleranceSquared)) {
-                    background[index] = true;
-                    queue[tail++] = index;
-                }
-            }
-        }
-
-        while (head < tail) {
-            int index = queue[head++];
-            int x = index % width;
-            int y = index / width;
-
-            if (x > 0) {
-                int next = index - 1;
-                if (!background[next] && isDominantBackgroundPixel(sourcePixels[next],
-                        backgroundRed, backgroundGreen, backgroundBlue, toleranceSquared)) {
-                    background[next] = true;
-                    queue[tail++] = next;
-                }
-            }
-            if (x + 1 < width) {
-                int next = index + 1;
-                if (!background[next] && isDominantBackgroundPixel(sourcePixels[next],
-                        backgroundRed, backgroundGreen, backgroundBlue, toleranceSquared)) {
-                    background[next] = true;
-                    queue[tail++] = next;
-                }
-            }
-            if (y > 0) {
-                int next = index - width;
-                if (!background[next] && isDominantBackgroundPixel(sourcePixels[next],
-                        backgroundRed, backgroundGreen, backgroundBlue, toleranceSquared)) {
-                    background[next] = true;
-                    queue[tail++] = next;
-                }
-            }
-            if (y + 1 < height) {
-                int next = index + width;
-                if (!background[next] && isDominantBackgroundPixel(sourcePixels[next],
-                        backgroundRed, backgroundGreen, backgroundBlue, toleranceSquared)) {
-                    background[next] = true;
-                    queue[tail++] = next;
-                }
-            }
-        }
-
-        int[] monoPixels = new int[pixelCount];
-        for (int i = 0; i < pixelCount; i++) {
-            int alpha = (background[i] || Color.alpha(sourcePixels[i]) <= 16)
-                    ? 0 : Color.alpha(sourcePixels[i]);
-            monoPixels[i] = Color.argb(alpha, 255, 255, 255);
-        }
-
-        Bitmap mask = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-        mask.setPixels(monoPixels, 0, width, 0, 0, width, height);
-        return new BitmapDrawable(resources, mask);
-    }
-
-    private boolean isDominantBackgroundPixel(
-            int pixel, int red, int green, int blue, int toleranceSquared) {
-        if (Color.alpha(pixel) <= 16) return false;
-        int dr = Color.red(pixel) - red;
-        int dg = Color.green(pixel) - green;
-        int db = Color.blue(pixel) - blue;
-        return dr * dr + dg * dg + db * db <= toleranceSquared;
+        AdaptiveIconDrawable maskSource = new AdaptiveIconDrawable(
+                new ColorDrawable(Color.TRANSPARENT),
+                new BitmapDrawable(resources, bitmap));
+        monoFactoryClass.getMethod("wrap", AdaptiveIconDrawable.class)
+                .invoke(monoFactory, maskSource);
+        return (Drawable) monoFactory;
     }
 
     private Drawable createWhiteAlphaMask(
