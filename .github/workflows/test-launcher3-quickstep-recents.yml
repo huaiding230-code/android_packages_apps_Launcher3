@@ -206,11 +206,11 @@ jobs:
           colors = Path("quickstep/res/values/colors.xml")
           source = colors.read_text()
           replacements = (
-              ("<color name=\"blur_shade_panel_fg\">@color/shade_panel_fg</color>",
+              ("<color name=\"blur_shade_panel_fg\">@androidprv:color/shade_panel_fg</color>",
                "<color name=\"blur_shade_panel_fg\">@color/quickstep_private_shade_panel_fg</color>"),
-              ("<color name=\"blur_shade_panel_bg\">@color/shade_panel_bg</color>",
+              ("<color name=\"blur_shade_panel_bg\">@androidprv:color/shade_panel_bg</color>",
                "<color name=\"blur_shade_panel_bg\">@color/quickstep_private_shade_panel_bg</color>"),
-              ("@color/shade_panel_scrim_color", "@color/quickstep_private_shade_panel_scrim"),
+              ("@androidprv:color/shade_panel_scrim_color", "@color/quickstep_private_shade_panel_scrim"),
           )
           for old, new in replacements:
               expected = 2 if old == "@color/shade_panel_scrim_color" else 1
@@ -222,7 +222,7 @@ jobs:
 
           styles = Path("quickstep/res/values/styles.xml")
           source = styles.read_text()
-          old = "@color/shade_panel_scrim_color"
+          old = "@androidprv:color/shade_panel_scrim_color"
           if source.count(old) != 1:
               raise SystemExit("Quickstep AllAppsBlurStyle scrim reference did not match exactly once")
           styles.write_text(source.replace(old, "@color/quickstep_private_shade_panel_scrim", 1))
